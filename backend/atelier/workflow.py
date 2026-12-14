@@ -110,7 +110,7 @@ def structure_passages(source_id, passages, folder):
     for i, passage in enumerate(passages, 1):
         stage(source_id, f"structure:{i}/{len(passages)}")
         active = providers.current()
-        inputs = [active.model_dump(exclude={"key"}), passage.locator, passage.raw]
+        inputs = [active.model_dump(exclude={"key", "embedding_key"}), passage.locator, passage.raw]
         digest = hashlib.sha256(json.dumps(inputs, ensure_ascii=False).encode())
         if media := passage.clip or passage.visual:
             with (folder / media).open("rb") as stream:
@@ -193,7 +193,11 @@ def run(source_id):
             row = providers.load(db)
         selection = providers.Selection(**(source["job_settings"] or row["preference"]))
         with (
-            providers.using(providers.resolve(selection, row["credentials"])),
+            providers.using(
+                providers.resolve(
+                    selection, row["credentials"], indexing=source["status"] == "indexing"
+                )
+            ),
             quota.for_source(source_id),
         ):
             if source["status"] == "processing":

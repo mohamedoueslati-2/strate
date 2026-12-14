@@ -53,6 +53,23 @@ async def local_origin(request: Request, call_next):
     request.state.account = account
     token = db.owner.set(account["id"] if account else "")
     try:
+        path = request.url.path
+        needs_key = path.startswith("/mcp") or (
+            request.method == "POST"
+            and (
+                path in {"/api/ask", "/api/examples", "/api/sources", "/api/auth/token"}
+                or path.startswith("/api/sources/")
+            )
+        )
+        if account and needs_key and config.MODE != "local":
+            status = await run_in_threadpool(providers.settings)
+            if status["keys"]["gemini"] != "personal":
+                return JSONResponse(
+                    {
+                        "detail": "Enregistrez votre clé personnelle Google Gemini dans les paramètres."
+                    },
+                    status_code=403,
+                )
         response = await call_next(request)
         response.headers["Cache-Control"] = "private, no-store"
         return response
@@ -89,9 +106,9 @@ def health():
     return {
         "app": "strate",
         "status": "ok",
-        "mode": "gemini" if config.GEMINI else "local",
-        "model": config.MODEL if config.GEMINI else None,
-        "embedding_model": config.EMBEDDING_MODEL if config.GEMINI else None,
+        "mode": "gemini" if config.MODE != "local" else "local",
+        "model": config.MODEL if config.MODE != "local" else None,
+        "embedding_model": config.EMBEDDING_MODEL if config.MODE != "local" else None,
         "mcp_url": config.API_URL + "/mcp/",
     }
 

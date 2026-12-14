@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 def http(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(config, "DATA", tmp_path_factory.mktemp("strate"))
-        patch.setattr(config, "GEMINI", False)
+        patch.setattr(config, "MODE", "local")
         with TestClient(app, base_url="http://127.0.0.1:8010") as client:
             yield client
 
@@ -312,6 +312,20 @@ def test_custom_models(client, monkeypatch, provider):
     from atelier import providers
 
     monkeypatch.setattr(config, "MODE", "auto")
+    embeddings = []
+    from unittest.mock import MagicMock
+
+    def google_client(key):
+        assert key == "account-google-key"
+        mock = MagicMock()
+        mock.__enter__.return_value.models.embed_content.return_value.embeddings[0].values = [
+            0.1
+        ] * retrieval.DIMENSIONS
+        embeddings.append(key)
+        return mock
+
+    monkeypatch.setattr(retrieval, "client", google_client)
+    assert client.post("/api/models/gemini-key", json={"api_key": "account-google-key"}).is_success
     calls = []
     secret = "test-secret-no-leak"
 
@@ -362,16 +376,19 @@ def test_custom_models(client, monkeypatch, provider):
         assert secret not in str(providers.load(conn))
     doc = sample(client, ".pdf")
     assert doc["engine"] == "gpt-test"
-    assert review(client, doc, "approve").json()["index_engine"] == "local"
+    assert review(client, doc, "approve").json()["index_engine"] == "gemini"
     answer = client.post("/api/ask", json={"question": "balise"}).json()
     assert answer["mode"] == provider and answer["citations"]
     assert calls == ["gpt-test"] * 5
+    assert len(embeddings) == 4
+    assert client.get("/api/models").json()["embedding_model"] == config.EMBEDDING_MODEL
     assert client.post("/api/models/forget", json={"provider": provider}).is_success
     assert client.post(
         "/api/auth/register",
         json={"name": "Other", "email": "other@example.org", "password": "other-test-2026"},
     ).is_success
-    assert client.get("/api/models").json()["mode"] == "local"
+    assert client.get("/api/models").json()["mode"] == "gemini"
+    assert client.get("/api/models").json()["keys"]["gemini"] == "missing"
 
 
 def test_pending_job_keeps_model(client, monkeypatch):
@@ -382,3 +399,35 @@ def test_pending_job_keeps_model(client, monkeypatch):
     workflow.recover()
     assert client.get("/api/sources/" + doc["id"]).json()["engine"] == "local"
     assert client.get("/api/models").json()["model"] == "local-test"
+
+
+def test_personal_gemini_required_and_rotated(client, monkeypatch):
+    from atelier import providers
+
+    monkeypatch.setattr(config, "MODE", "auto")
+    monkeypatch.setenv("GEMINI_API_KEY", "server-key-ignored")
+    monkeypatch.setenv("GOOGLE_API_KEY", "server-key-ignored")
+    models = "/api/models"
+    setup = models + "/gemini-key"
+    initial = client.get(models).json()
+    assert initial["mode"] == "gemini" and initial["keys"]["gemini"] == "missing"
+    assert client.post("/api/examples").status_code == 403
+    assert client.post("/api/ask", json={"question": "test"}).status_code == 403
+    assert client.post("/mcp/").status_code == 403
+    option = {"provider": "ollama", "model": "offline"}
+    assert client.post(models, json=option).status_code == 400
+
+    def verify(key):
+        if key == "bad":
+            raise ValueError("Clé invalide")
+
+    monkeypatch.setattr(retrieval, "verify_embedding_key", verify)
+    first = client.post(setup, json={"api_key": "test-user-key-1"})
+    assert first.is_success and "test-user-key-1" not in first.text
+    assert client.post(models, json=option).is_success
+    assert client.post(setup, json={"api_key": "bad"}).status_code == 400
+    assert providers.current().embedding_key.get_secret_value() == "test-user-key-1"
+    assert client.post(setup, json={"api_key": "test-user-key-2"}).json()["mode"] == "ollama"
+    assert providers.current().embedding_key.get_secret_value() == "test-user-key-2"
+    assert client.post(models + "/forget", json={"provider": "gemini"}).is_success
+    assert client.post("/api/examples").status_code == 403

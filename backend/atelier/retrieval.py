@@ -1,6 +1,5 @@
 import math
 import re
-from functools import lru_cache
 
 import lancedb
 import pyarrow as pa
@@ -17,7 +16,6 @@ STOP = set(
 )
 
 
-@lru_cache(maxsize=1)
 def client(key):
     return genai.Client(
         api_key=key,
@@ -39,14 +37,27 @@ def vectors():
     return db.create_table(TABLE, schema=schema, exist_ok=True)
 
 
+def verify_embedding_key(key):
+    with client(key) as google:
+        _embed(google, "Vérification de la clé personnelle Gemini.")
+
+
 def embed(text, media=None):
+    key = providers.current().embedding_key.get_secret_value()
+    if not key:
+        raise ValueError("Clé personnelle Gemini manquante.")
+    with client(key) as google:
+        return _embed(google, text, media)
+
+
+def _embed(google, text, media=None):
     parts = [types.Part.from_text(text=text)]
     if media:
         mime = "video/mp4" if media.suffix == ".mp4" else "image/jpeg"
         parts.append(types.Part.from_bytes(data=media.read_bytes(), mime_type=mime))
     result = quota.request(
         config.EMBEDDING_MODEL,
-        lambda: client(providers.current().key.get_secret_value()).models.embed_content(
+        lambda: google.models.embed_content(
             model=config.EMBEDDING_MODEL,
             contents=types.Content(parts=parts),
             config=types.EmbedContentConfig(output_dimensionality=DIMENSIONS),
@@ -59,7 +70,7 @@ def embed(text, media=None):
 
 
 def index(source, passages):
-    if providers.current().provider != "gemini":
+    if config.MODE == "local":
         return "local"
     folder = config.directory(source["id"])
     rows = []
@@ -105,7 +116,7 @@ def search(question, limit=5, source_id=None):
             ]
         vector_ids = []
         approved = [r["id"] for r in sources if r["index_engine"] == "gemini"]
-        if providers.current().provider == "gemini" and approved:
+        if config.MODE != "local" and approved:
             # IDs originate from our UUID column, never from a user-supplied filter expression.
             where = "source_id IN (" + ",".join(f"'{identifier}'" for identifier in approved) + ")"
             vector = embed(f"task: question answering | query: {question}")

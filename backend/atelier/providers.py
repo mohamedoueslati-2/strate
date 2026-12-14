@@ -39,19 +39,20 @@ class Request(Selection):
 
 class Active(Selection):
     key: SecretStr = SecretStr("")
+    embedding_key: SecretStr = SecretStr("")
 
 
 def default():
     return (
         Selection(provider="gemini", model=config.MODEL, vision=True)
-        if config.GEMINI
+        if config.MODE != "local"
         else Selection(provider="local")
     )
 
 
 def server_key(provider):
     if provider == "gemini":
-        return config.API_KEY
+        return None
     if provider in CLOUD:
         return os.getenv(provider.upper() + "_API_KEY")
     return None
@@ -72,21 +73,40 @@ def load(conn):
     ).fetchone() or {"preference": default().model_dump(), "credentials": {}}
 
 
-def resolve(selection, credentials):
+def personal_key(credentials, provider):
+    if provider not in credentials:
+        return ""
+    try:
+        return cipher().decrypt(credentials[provider].encode()).decode()
+    except InvalidToken:
+        raise ValueError(
+            "Clé illisible. Remplacez la clé personnelle dans les paramètres."
+        ) from None
+
+
+def embedding_key(credentials):
+    if config.MODE == "local":
+        return SecretStr("")
+    key = personal_key(credentials, "gemini")
+    if not key:
+        raise ValueError("Enregistrez votre clé personnelle Google Gemini dans les paramètres.")
+    return SecretStr(key)
+
+
+def resolve(selection, credentials, *, indexing=False):
+    google = embedding_key(credentials)
     provider = selection.provider
-    if provider in CLOUD and config.MODE == "local":
-        raise ValueError("Le mode local du serveur désactive les fournisseurs cloud.")
-    key = server_key(provider) or ""
-    if provider in credentials:
-        try:
-            key = cipher().decrypt(credentials[provider].encode()).decode()
-        except InvalidToken:
-            raise ValueError(
-                "Clé illisible. Remplacez la clé personnelle dans les paramètres."
-            ) from None
-    if provider in CLOUD and not key:
-        raise ValueError("Ajoutez une clé API pour ce fournisseur.")
-    return Active(**selection.model_dump(), key=SecretStr(key))
+    key = ""
+    if not indexing:
+        if provider in CLOUD and config.MODE == "local":
+            raise ValueError("Le mode local du serveur désactive les fournisseurs cloud.")
+        if provider == "gemini":
+            key = google.get_secret_value()
+        elif provider in CLOUD:
+            key = personal_key(credentials, provider) or server_key(provider) or ""
+            if not key:
+                raise ValueError("Ajoutez une clé API pour ce fournisseur.")
+    return Active(**selection.model_dump(), key=SecretStr(key), embedding_key=google)
 
 
 _active = ContextVar("generation", default=None)
@@ -110,7 +130,9 @@ def using(active):
 
 
 def snapshot(conn):
-    return Jsonb(load(conn)["preference"])
+    row = load(conn)
+    embedding_key(row["credentials"])
+    return Jsonb(row["preference"])
 
 
 def prepare(body, conn, need_model=True):
@@ -132,6 +154,8 @@ def prepare(body, conn, need_model=True):
         raise ValueError("Choisissez un modèle Ollama installé localement.")
     credentials = load(conn)["credentials"]
     key = body.api_key.get_secret_value().strip()
+    if key and p == "gemini":
+        raise ValueError("Utilisez le formulaire dédié à la clé Gemini.")
     if key and p in CLOUD:
         if not key.isascii() or not key.isprintable() or " " in key:
             raise ValueError("Vérifiez la clé API.")
@@ -144,12 +168,14 @@ def settings():
     with db.connect() as conn:
         row = load(conn)
     selection = Selection(**row["preference"])
+    if config.MODE == "local" and selection.provider in CLOUD:
+        selection = default()
     return {
         "status": "ok",
         "mode": selection.provider,
         "model": selection.model or None,
         "vision": selection.vision,
-        "embedding_model": config.EMBEDDING_MODEL if selection.provider == "gemini" else None,
+        "embedding_model": config.EMBEDDING_MODEL if config.MODE != "local" else None,
         "mcp_url": config.API_URL + "/mcp/",
         "default_gemini": config.MODEL,
         "cloud": config.MODE != "local",
@@ -160,6 +186,36 @@ def settings():
     }
 
 
+class GeminiCredential(BaseModel):
+    api_key: SecretStr = Field(min_length=1, max_length=512)
+
+
+@router.post("/gemini-key")
+def save_gemini_key(body: GeminiCredential):
+    from . import retrieval, workflow
+
+    if config.MODE == "local":
+        raise ValueError("Le serveur est en mode hors ligne.")
+    key = body.api_key.get_secret_value().strip()
+    if not key or not key.isascii() or not key.isprintable() or " " in key:
+        raise ValueError("Vérifiez la clé Google Gemini.")
+    try:
+        retrieval.verify_embedding_key(key)
+    except Exception as exc:
+        raise HTTPException(
+            400, "Échec du test Gemini Embedding 2. " + workflow.friendly_error(exc)
+        ) from None
+    encrypted = cipher().encrypt(key.encode()).decode()
+    with db.connect() as conn:
+        conn.execute("SELECT id FROM accounts WHERE id=%s FOR UPDATE", (db.owner.get(),))
+        conn.execute(
+            """INSERT INTO model_settings(account_id,preference,credentials) VALUES (%s,%s,%s)
+            ON CONFLICT(account_id) DO UPDATE SET credentials=model_settings.credentials || excluded.credentials""",
+            (db.owner.get(), Jsonb(default().model_dump()), Jsonb({"gemini": encrypted})),
+        )
+    return settings()
+
+
 @router.post("")
 def save(body: Request):
     with db.connect() as conn:
@@ -168,7 +224,11 @@ def save(body: Request):
         conn.execute(
             """INSERT INTO model_settings VALUES(%s,%s,%s)
             ON CONFLICT(account_id) DO UPDATE SET preference=excluded.preference,credentials=excluded.credentials""",
-            (db.owner.get(), Jsonb(active.model_dump(exclude={"key"})), Jsonb(credentials)),
+            (
+                db.owner.get(),
+                Jsonb(active.model_dump(exclude={"key", "embedding_key"})),
+                Jsonb(credentials),
+            ),
         )
     return settings()
 
@@ -176,10 +236,11 @@ def save(body: Request):
 @router.post("/forget")
 def forget(body: Selection):
     with db.connect() as conn:
+        conn.execute("SELECT id FROM accounts WHERE id=%s FOR UPDATE", (db.owner.get(),))
         row = load(conn)
         active = row["preference"]["provider"] == body.provider
-        if active and not server_key(body.provider):
-            row["preference"] = Selection(provider="local").model_dump()
+        if active and body.provider != "gemini" and not server_key(body.provider):
+            row["preference"] = default().model_dump()
         conn.execute(
             "UPDATE model_settings SET credentials=credentials - %s::text,preference=%s WHERE account_id=%s",
             (body.provider, Jsonb(row["preference"]), db.owner.get()),

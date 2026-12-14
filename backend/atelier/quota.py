@@ -10,6 +10,7 @@ from time import sleep, time
 from google.genai.errors import APIError
 
 from . import config
+from . import db as catalogue
 from .db import connect
 
 _active_source = ContextVar("gemini_source", default=None)
@@ -30,6 +31,7 @@ def for_source(source_id):
 
 def reserve(model):
     interval = 60 / config.GENERATION_RPM if model != config.EMBEDDING_MODEL else 0
+    model = catalogue.owner.get() + ":" + model
     while True:
         with connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (model,))
@@ -129,7 +131,7 @@ def request(model, operation):
                     """INSERT INTO gemini_request_windows VALUES(%s,%s)
                     ON CONFLICT(model) DO UPDATE SET
                     next_request_at=greatest(gemini_request_windows.next_request_at,excluded.next_request_at)""",
-                    (model, time() + delay),
+                    (catalogue.owner.get() + ":" + model, time() + delay),
                 )
             if attempt == 3 or delay > 300:
                 raise GeminiQuotaError(
