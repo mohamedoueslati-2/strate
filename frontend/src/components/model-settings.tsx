@@ -142,7 +142,8 @@ export function ModelSettings({
           <>
             {provider === "gemini" ? (
               <p className="muted">
-                Votre clé Gemini personnelle est utilisée pour cette analyse.
+                Votre clé personnelle Google AI Studio est utilisée pour cette
+                analyse.
               </p>
             ) : auth ? (
               <div className="grid gap-2">

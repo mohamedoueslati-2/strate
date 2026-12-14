@@ -108,8 +108,8 @@ export default function Workspace({ account }: { account: Account }) {
           Configurer votre espace Strate
         </h1>
         <p className="text-sm text-muted-foreground">
-          Compte de {account.email}. Google Gemini est proposé par défaut. Vous
-          pourrez choisir un autre modèle d’analyse dans les paramètres.
+          Compte de {account.email}. Google AI Studio est proposé par défaut.
+          Vous pourrez choisir un autre modèle d’analyse dans les paramètres.
         </p>
         <GeminiKey health={health} refresh={refresh} />
         <Button

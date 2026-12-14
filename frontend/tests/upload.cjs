@@ -36,10 +36,11 @@ async function testUpload() {
     await page.locator("#password").fill("Compte-test-2026");
     await page.getByRole("button", { name: "Créer mon compte" }).click();
     if (process.env.STRATE_TEST_ONBOARDING === "1") {
-      const input = page.getByLabel("Clé API Gemini personnelle");
+      const input = page.getByLabel("Clé API personnelle Google AI Studio");
       const save = page.getByRole("button", {
         name: "Vérifier et enregistrer",
       });
+      await page.getByRole("heading", { name: "Google AI Studio" }).waitFor();
       await input.waitFor();
       assert.ok(await save.isDisabled());
       await input.fill("invalid");
@@ -54,6 +55,10 @@ async function testUpload() {
       const provider = page.getByRole("combobox", { name: "Fournisseur" });
       await provider.waitFor();
       assert.equal(await provider.inputValue(), "gemini");
+      assert.equal(
+        await provider.locator("option:checked").innerText(),
+        "Google AI Studio",
+      );
       await provider.selectOption("anthropic");
       await page.getByLabel(/Clé API personnelle/).waitFor();
       await page.getByText(/La recherche reste assurée/).waitFor();

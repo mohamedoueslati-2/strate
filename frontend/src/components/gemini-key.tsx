@@ -23,7 +23,7 @@ export function GeminiKey({
     if (
       remove &&
       !window.confirm(
-        "Supprimer la clé Gemini de ce compte ? Une nouvelle clé sera nécessaire pour continuer.",
+        "Supprimer la clé Google AI Studio de ce compte ? Une nouvelle clé sera nécessaire pour continuer.",
       )
     )
       return;
@@ -51,7 +51,7 @@ export function GeminiKey({
         <span className="stat-icon">
           <KeyRound size={18} />
         </span>
-        <h2>Google Gemini</h2>
+        <h2>Google AI Studio</h2>
         <Badge variant="secondary">
           {required ? "Clé obligatoire" : "Clé personnelle enregistrée"}
         </Badge>
@@ -70,14 +70,14 @@ export function GeminiKey({
           }}
         >
           <label className="grid gap-2 font-medium">
-            Clé API Gemini personnelle
+            Clé API personnelle Google AI Studio
             <Input
               type="password"
               required
               autoComplete="off"
               maxLength={512}
               value={key}
-              placeholder="Collez votre clé Gemini"
+              placeholder="Collez votre clé Google AI Studio"
               onChange={(e) => setKey(e.target.value)}
               disabled={busy}
             />

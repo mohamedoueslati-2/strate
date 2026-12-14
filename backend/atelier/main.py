@@ -66,7 +66,7 @@ async def local_origin(request: Request, call_next):
             if status["keys"]["gemini"] != "personal":
                 return JSONResponse(
                     {
-                        "detail": "Enregistrez votre clé personnelle Google Gemini dans les paramètres."
+                        "detail": "Enregistrez votre clé personnelle Google AI Studio dans les paramètres."
                     },
                     status_code=403,
                 )

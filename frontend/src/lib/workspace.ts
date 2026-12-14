@@ -39,7 +39,7 @@ export type Passage = {
 };
 export type Detail = Source & { passages: Passage[] };
 export const providerNames = {
-  gemini: "Google Gemini",
+  gemini: "Google AI Studio",
   openai: "OpenAI · GPT",
   anthropic: "Anthropic · Claude",
   ollama: "Ollama",

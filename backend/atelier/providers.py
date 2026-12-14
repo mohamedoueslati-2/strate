@@ -89,7 +89,7 @@ def embedding_key(credentials):
         return SecretStr("")
     key = personal_key(credentials, "gemini")
     if not key:
-        raise ValueError("Enregistrez votre clé personnelle Google Gemini dans les paramètres.")
+        raise ValueError("Enregistrez votre clé personnelle Google AI Studio dans les paramètres.")
     return SecretStr(key)
 
 
@@ -155,7 +155,7 @@ def prepare(body, conn, need_model=True):
     credentials = load(conn)["credentials"]
     key = body.api_key.get_secret_value().strip()
     if key and p == "gemini":
-        raise ValueError("Utilisez le formulaire dédié à la clé Gemini.")
+        raise ValueError("Utilisez le formulaire dédié à la clé Google AI Studio.")
     if key and p in CLOUD:
         if not key.isascii() or not key.isprintable() or " " in key:
             raise ValueError("Vérifiez la clé API.")
@@ -198,7 +198,7 @@ def save_gemini_key(body: GeminiCredential):
         raise ValueError("Le serveur est en mode hors ligne.")
     key = body.api_key.get_secret_value().strip()
     if not key or not key.isascii() or not key.isprintable() or " " in key:
-        raise ValueError("Vérifiez la clé Google Gemini.")
+        raise ValueError("Vérifiez la clé Google AI Studio.")
     try:
         retrieval.verify_embedding_key(key)
     except Exception as exc:

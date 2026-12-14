@@ -27,7 +27,7 @@ Depuis la racine du dépôt, ouvrir PowerShell et exécuter
 
 Ouvrir **[Strate sur 127.0.0.1:3010](http://127.0.0.1:3010)**. La [documentation de l’API](http://127.0.0.1:8010/docs) et [l’état du serveur](http://127.0.0.1:8010/api/health) sont accessibles sur le port 8010.
 
-Le premier démarrage nécessite Internet pour installer les dépendances. La première transcription audio télécharge le modèle Whisper si son cache est vide. Dans la configuration par défaut, chaque compte doit fournir sa propre clé Google Gemini, même si l’analyse est assurée par un autre modèle.
+Le premier démarrage nécessite Internet pour installer les dépendances. La première transcription audio télécharge le modèle Whisper si son cache est vide. Dans la configuration par défaut, chaque compte doit fournir sa propre clé Google AI Studio, même si l’analyse est assurée par un autre modèle.
 
 | Commande | Effet |
 | --- | --- |
@@ -63,13 +63,13 @@ Les scans et les images sans texte nécessitent un modèle de vision ou une desc
 
 ## Choisir un modèle
 
-**Paramètres → Google Gemini** permet de remplacer ou retirer la clé personnelle. Les anciennes variables GEMINI_API_KEY et GOOGLE_API_KEY ne servent plus de clé commune. Après suppression de la clé, le compte doit en enregistrer une autre. Les documents et les vecteurs existants sont conservés.
+**Paramètres → Google AI Studio** permet de remplacer ou retirer la clé personnelle. Les anciennes variables GEMINI_API_KEY et GOOGLE_API_KEY ne servent plus de clé commune. Après suppression de la clé, le compte doit en enregistrer une autre. Les documents et les vecteurs existants sont conservés.
 
 **Paramètres → Modèle d’analyse** permet de choisir un fournisseur, de lister ses modèles et de tester un identifiant avec une phrase sans document. Les tests peuvent être facturés. Le modèle doit accepter les réponses JSON structurées. Activer les images uniquement si le modèle les prend en charge.
 
 | Fournisseur d’analyse | Configuration |
 | --- | --- |
-| Google Gemini, présélectionné | Même clé personnelle que pour Gemini Embedding 2 |
+| Google AI Studio, présélectionné | Même clé personnelle que pour Gemini Embedding 2 |
 | OpenAI GPT | Clé personnelle ou `OPENAI_API_KEY` |
 | Anthropic Claude | Clé personnelle ou `ANTHROPIC_API_KEY` |
 | Ollama | Modèle chargé sur `127.0.0.1:11434` |
