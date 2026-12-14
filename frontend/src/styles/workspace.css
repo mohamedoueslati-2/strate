@@ -1,0 +1,285 @@
+@reference "./globals.css";
+@layer components {
+  .empty {
+    @apply flex flex-col items-center justify-center gap-3 px-4 py-14 text-center text-sm text-muted-foreground;
+  }
+  .bare,
+  .stat-icon,
+  .format-icon,
+  .chat-symbol {
+    @apply inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted;
+  }
+  .bare {
+    @apply size-7 bg-transparent hover:bg-accent;
+  }
+  .info-strip,
+  .error-box {
+    @apply my-4 flex items-center gap-3 rounded-lg border p-4 text-sm;
+  }
+  .error-box {
+    @apply border-destructive/40 text-destructive;
+  }
+  .info-strip svg {
+    @apply shrink-0;
+  }
+  .spin {
+    @apply animate-spin;
+  }
+  .toast {
+    @apply fixed end-4 top-4 z-[70] flex max-w-[90vw] items-center gap-2 rounded-xl border bg-popover p-3 text-sm shadow-md;
+  }
+  .panel-heading,
+  .filters {
+    @apply flex flex-wrap items-center gap-3 px-4 sm:px-6;
+  }
+  .panel-heading h2,
+  .panel h2 {
+    @apply text-base font-semibold tracking-tight;
+  }
+  .count {
+    @apply ms-1 rounded-md bg-muted px-2 py-0.5 text-xs;
+  }
+  .search-field,
+  .select-wrap,
+  .pager select {
+    @apply flex h-9 max-w-full min-w-0 items-center gap-2 rounded-md border bg-background px-3 text-sm shadow-xs focus-within:ring-2 focus-within:ring-ring;
+  }
+  .search-field {
+    @apply w-full max-w-sm;
+  }
+  .search-field input,
+  .select-wrap select {
+    @apply w-full min-w-0 outline-none;
+  }
+  .sources-table {
+    @apply border-t;
+  }
+  .sources-table tr {
+    @apply cursor-pointer;
+  }
+  .sources-table th:first-child,
+  .sources-table td:first-child {
+    @apply ps-4 sm:ps-6;
+  }
+  .source-name {
+    @apply flex items-center gap-3 py-1 hover:underline;
+  }
+  .source-name strong {
+    @apply block max-w-[32vw] truncate font-medium;
+  }
+  .source-name small,
+  .date-cell,
+  .muted,
+  .detail-heading p,
+  .waiting,
+  .composer small {
+    @apply text-sm text-muted-foreground;
+  }
+  .dropzone {
+    @apply flex flex-col items-center gap-2 rounded-xl border-2 border-dashed p-6 text-sm hover:bg-muted;
+  }
+  .dropzone.dragging {
+    @apply border-primary bg-muted;
+  }
+  .dropzone small,
+  .upload-files small {
+    @apply text-muted-foreground;
+  }
+  .upload-files {
+    @apply max-h-48 overflow-auto text-sm;
+  }
+  .upload-files li,
+  .detail-heading,
+  .passage-heading,
+  .chat-toolbar,
+  .composer > div,
+  .setting-rows > div,
+  .endpoint {
+    @apply flex items-center justify-between gap-3;
+  }
+  .upload-files li span {
+    @apply min-w-0 flex-1 truncate;
+  }
+  .modal-actions,
+  .detail-actions,
+  .review-actions,
+  .section-heading,
+  .pager,
+  .answer-label,
+  .waiting {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .modal-actions {
+    @apply justify-between;
+  }
+  .back-link,
+  .text-action {
+    @apply mb-3 flex items-center gap-2 text-sm text-muted-foreground hover:underline;
+  }
+  .detail-heading {
+    @apply flex-wrap justify-start;
+  }
+  .detail-heading > div {
+    @apply min-w-0 flex-1;
+  }
+  .detail-heading h1 {
+    @apply text-2xl font-bold tracking-tight [overflow-wrap:anywhere];
+  }
+  .detail-actions {
+    @apply my-4;
+  }
+  .analysis-panel {
+    @apply mb-5 items-start gap-4 p-4 text-sm sm:p-6;
+  }
+  .analysis-panel > * {
+    @apply max-w-full;
+  }
+  .analysis-panel .detail-actions {
+    @apply my-0;
+  }
+  .passage-heading,
+  .passage-grid,
+  .reading,
+  .setting-rows,
+  .endpoint {
+    @apply w-full;
+  }
+  .passage-heading,
+  .endpoint {
+    @apply flex-wrap;
+  }
+  .passage-grid {
+    @apply grid min-w-0 gap-5 @3xl/content:grid-cols-2;
+  }
+  .passage-reading,
+  .preview {
+    @apply min-w-0;
+  }
+  .reading,
+  .preview-text,
+  .claim,
+  .user-message {
+    @apply whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere];
+  }
+  .preview > div {
+    @apply flex items-center gap-2 self-start text-xs text-muted-foreground;
+  }
+  .preview {
+    @apply flex flex-col gap-3 items-center justify-center rounded-lg border bg-muted p-3;
+  }
+  .preview img,
+  .preview video {
+    @apply max-h-[68vh] w-full object-contain;
+  }
+  .tabs {
+    @apply mb-4 inline-flex gap-1 rounded-lg bg-muted p-1;
+  }
+  .tabs button {
+    @apply rounded-md px-3 py-1 text-sm;
+  }
+  .tabs .active {
+    @apply bg-background shadow-sm;
+  }
+  .form-label {
+    @apply mb-3 grid gap-2 font-medium;
+  }
+  .editor {
+    @apply font-normal;
+  }
+  textarea.editor {
+    @apply max-h-96 min-h-32;
+  }
+  .review-actions {
+    @apply sticky bottom-0 z-10 justify-end border-t bg-background py-4;
+  }
+  .chat-panel {
+    @apply gap-0 overflow-hidden py-0 text-sm;
+  }
+  .chat-toolbar {
+    @apply flex-wrap border-b p-4;
+  }
+  .chat-toolbar label {
+    @apply max-w-full sm:max-w-md;
+  }
+  .chat-body {
+    @apply h-[max(340px,calc(100svh-440px))] overflow-auto p-4 sm:p-6;
+  }
+  .chat-empty {
+    @apply mx-auto flex min-h-full max-w-lg flex-col items-center justify-center gap-4 text-center;
+  }
+  .chat-empty p {
+    @apply text-muted-foreground;
+  }
+  .suggestions,
+  .citations {
+    @apply grid gap-2;
+  }
+  .suggestions button,
+  .citations button {
+    @apply flex min-w-0 items-center gap-2 rounded-lg border p-3 text-start hover:bg-accent;
+  }
+  .citations button span {
+    @apply min-w-0 flex-1 truncate;
+  }
+  .citations small {
+    @apply block text-muted-foreground;
+  }
+  .turn,
+  .claim {
+    @apply mb-4;
+  }
+  .user-message {
+    @apply ms-auto mb-5 w-fit max-w-[85%] rounded-2xl bg-muted px-4 py-3;
+  }
+  .answer-label,
+  .citations h3 {
+    @apply mb-2 flex items-center gap-2 font-semibold;
+  }
+  .ref,
+  .citations b {
+    @apply mx-1 inline-grid size-5 shrink-0 place-items-center rounded bg-primary text-xs text-primary-foreground;
+  }
+  .composer {
+    @apply grid gap-2 border-t p-4;
+  }
+  .composer textarea {
+    @apply max-h-36 resize-none;
+  }
+  .setting-rows > div {
+    @apply flex-wrap border-b py-3 last:border-0;
+  }
+  .setting-rows dt {
+    @apply text-muted-foreground;
+  }
+  .endpoint {
+    @apply rounded-lg bg-muted p-3;
+  }
+  .endpoint code {
+    @apply break-all;
+  }
+  @media (max-width: 640px) {
+    .sources-table :is(th, td):is(:nth-child(2), :nth-child(4), :last-child) {
+      display: none;
+    }
+    .source-name {
+      gap: 6px;
+    }
+    .format-icon {
+      @apply size-7;
+    }
+    .source-name small {
+      @apply text-xs;
+    }
+  }
+}
+.dark {
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
