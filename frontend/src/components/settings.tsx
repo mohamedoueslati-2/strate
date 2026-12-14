@@ -1,3 +1,4 @@
+import { GeminiKey } from "./gemini-key";
 import { ModelSettings } from "./model-settings";
 import { Card } from "./ui/card";
 import { useState } from "react";
@@ -37,6 +38,7 @@ export function Settings({
   }
   return (
     <div className="settings-stack">
+      {health?.cloud && <GeminiKey health={health} refresh={refresh} />}
       {health && (
         <ModelSettings
           key={JSON.stringify(health)}

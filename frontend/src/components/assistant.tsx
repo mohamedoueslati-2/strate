@@ -277,9 +277,9 @@ export function Assistant({
         />
         <div>
           <small>
-            {health?.mode === "local"
+            {health?.mode === "local" && !health.embedding_model
               ? "Recherche textuelle locale"
-              : health?.model || "Réponses avec références"}
+              : health?.model || "Recherche hybride"}
           </small>
           <Button
             type="submit"

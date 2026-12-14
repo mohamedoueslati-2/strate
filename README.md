@@ -27,7 +27,7 @@ Depuis la racine du dépôt, ouvrir PowerShell et exécuter
 
 Ouvrir **[Strate sur 127.0.0.1:3010](http://127.0.0.1:3010)**. La [documentation de l’API](http://127.0.0.1:8010/docs) et [l’état du serveur](http://127.0.0.1:8010/api/health) sont accessibles sur le port 8010.
 
-Le premier démarrage nécessite Internet pour installer les dépendances. La première transcription audio télécharge le modèle Whisper si son cache est vide. Pour essayer un PDF, aucune clé API n’est nécessaire.
+Le premier démarrage nécessite Internet pour installer les dépendances. La première transcription audio télécharge le modèle Whisper si son cache est vide. Dans la configuration par défaut, chaque compte doit fournir sa propre clé Google Gemini, même si l’analyse est assurée par un autre modèle.
 
 | Commande | Effet |
 | --- | --- |
@@ -40,10 +40,11 @@ Arrêter les services avant de changer de mode ou de modifier la configuration d
 ## Premier essai
 
 1. **Créer un compte** avec un nom, une adresse e-mail et un mot de passe d’au moins 10 caractères. L’adresse sert d’identifiant local. Aucun e-mail de confirmation ou de récupération n’est envoyé.
-2. Dans **Importer des fichiers**, choisir [Relevé topographique.pdf](examples/Relevé%20topographique.pdf). Le bouton **Charger les exemples** importe les quatre fichiers de démonstration.
-3. Dans **Validation**, ouvrir le document. Comparer le texte à la page affichée, corriger les passages si nécessaire, puis choisir **Valider et indexer**.
-4. Dans **Assistant**, demander « À quelle altitude culmine le col des Aulnes ? ». La première page indique **1 840 m**. Ouvrir la citation pour vérifier la réponse.
-5. Choisir **Rouvrir la validation**. La source disparaît immédiatement des recherches et des outils MCP jusqu’à sa prochaine validation.
+2. **Vérifier et enregistrer** sa clé personnelle [Google AI Studio](https://aistudio.google.com/apikey). Un court texte de vérification est envoyé à Gemini Embedding 2. Une clé refusée ne remplace jamais la précédente.
+3. Dans **Importer des fichiers**, choisir [Relevé topographique.pdf](examples/Relevé%20topographique.pdf). Le bouton **Charger les exemples** importe les quatre fichiers de démonstration.
+4. Dans **Validation**, ouvrir le document. Comparer le texte à la page affichée, corriger les passages si nécessaire, puis choisir **Valider et indexer**.
+5. Dans **Assistant**, demander « À quelle altitude culmine le col des Aulnes ? ». La première page indique **1 840 m**. Ouvrir la citation pour vérifier la réponse.
+6. Choisir **Rouvrir la validation**. La source disparaît immédiatement des recherches et des outils MCP jusqu’à sa prochaine validation.
 
 **Raccourcis** — `Ctrl K` recherche un fichier et `Ctrl B` replie le menu latéral.
 
@@ -62,20 +63,22 @@ Les scans et les images sans texte nécessitent un modèle de vision ou une desc
 
 ## Choisir un modèle
 
-Dans **Paramètres → Modèle d’IA**, sélectionner un fournisseur, cliquer sur **Lister les modèles** ou saisir un identifiant, puis choisir **Enregistrer le modèle**. L’interface teste la génération avec une courte phrase sans document. Cet appel peut être facturé. Un modèle doit accepter les réponses JSON structurées. Activer les images uniquement si le modèle les prend en charge.
+**Paramètres → Google Gemini** permet de remplacer ou retirer la clé personnelle. Les anciennes variables GEMINI_API_KEY et GOOGLE_API_KEY ne servent plus de clé commune. Après suppression de la clé, le compte doit en enregistrer une autre. Les documents et les vecteurs existants sont conservés.
 
-| Fournisseur | Configuration | Recherche |
-| --- | --- | --- |
-| Google Gemini | Clé personnelle ou `GEMINI_API_KEY` | PostgreSQL et Gemini Embedding 2 avec LanceDB |
-| OpenAI GPT | Clé personnelle ou `OPENAI_API_KEY` | PostgreSQL |
-| Anthropic Claude | Clé personnelle ou `ANTHROPIC_API_KEY` | PostgreSQL |
-| Ollama | Modèle chargé sur `127.0.0.1:11434` | PostgreSQL |
-| LM Studio | Serveur local compatible OpenAI sur `127.0.0.1:1234` | PostgreSQL |
-| Extraction sans IA | Aucune clé, transcription locale par faster-whisper | Extraits PostgreSQL avec références |
+**Paramètres → Modèle d’analyse** permet de choisir un fournisseur, de lister ses modèles et de tester un identifiant avec une phrase sans document. Les tests peuvent être facturés. Le modèle doit accepter les réponses JSON structurées. Activer les images uniquement si le modèle les prend en charge.
+
+| Fournisseur d’analyse | Configuration |
+| --- | --- |
+| Google Gemini, présélectionné | Même clé personnelle que pour Gemini Embedding 2 |
+| OpenAI GPT | Clé personnelle ou `OPENAI_API_KEY` |
+| Anthropic Claude | Clé personnelle ou `ANTHROPIC_API_KEY` |
+| Ollama | Modèle chargé sur `127.0.0.1:11434` |
+| LM Studio | Serveur compatible OpenAI sur `127.0.0.1:1234` |
+| Extraction sans LLM | Extraction et transcription sur le poste, réponses sous forme d’extraits |
 
 Le choix est propre au compte. Il s’applique aux nouveaux imports, aux relances, aux synthèses et aux réponses de l’assistant et de MCP. Une tâche déjà lancée conserve le modèle choisi à sa mise en file.
 
-Les fournisseurs cloud reçoivent les contenus nécessaires au traitement. Gemini peut recevoir des clips vidéo. Pour les autres modèles de vision, Strate joint des aperçus JPEG ou des captures vidéo. Les autres fournisseurs ne sollicitent pas Gemini pour la recherche. Les vecteurs déjà calculés sont conservés. Pour ajouter des vecteurs à une source indexée en mode texte, sélectionner Gemini, rouvrir la validation et approuver à nouveau la source.
+**Indexation et confidentialité** — En fonctionnement normal, Gemini Embedding 2 reçoit les passages validés, leurs médias et les requêtes de recherche, y compris avec un LLM local. La recherche combine les vecteurs LanceDB et le texte PostgreSQL. Changer de fournisseur ne nécessite aucune réindexation des vecteurs existants. Pour vectoriser une ancienne source uniquement textuelle, rouvrir sa validation puis l’approuver à nouveau. Le fournisseur d’analyse reçoit les contenus nécessaires au traitement, avec des clips vidéo pour Gemini ou des captures JPEG pour les autres modèles de vision.
 
 ### Variables d’environnement
 
@@ -87,7 +90,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 | Variable | Rôle |
 | --- | --- |
-| `STRATE_MODE` | `auto` utilise Gemini par défaut si une clé est présente. `local` bloque les fournisseurs cloud dans Strate. `gemini` exige une clé Google au démarrage. |
+| `STRATE_MODE` | `auto` et `gemini` imposent une clé personnelle. Le mode serveur hors ligne `local` désactive le cloud et les embeddings pour toute l’installation, notamment pour les tests. Il ne se choisit pas depuis le compte. |
 | `GEMINI_MODEL` | Modèle de génération Gemini par défaut |
 | `GEMINI_REQUESTS_PER_MINUTE` | Cadence de génération par modèle, 15 par défaut |
 | `WHISPER_MODEL` | Modèle multilingue `base` par défaut ou chemin vers un modèle CTranslate2 local |
@@ -95,7 +98,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 | `STRATE_DATABASE_URL` | Connexion à une base PostgreSQL gérée séparément, avec droit de créer un schéma |
 | `STRATE_DATA_DIR` | Dossier des fichiers et des vecteurs, par défaut `data/` |
 
-Les clés du serveur sont communes aux comptes de ce poste. Une clé personnelle a priorité pour le fournisseur concerné. La supprimer rétablit la clé du serveur si elle existe, sinon le mode sans LLM. Ne jamais placer une clé dans une variable frontend `VITE_*` qui serait accessible depuis le navigateur.
+Seules les clés serveur OpenAI et Anthropic peuvent être communes. Les clés personnelles ont priorité. Ne jamais placer une clé dans une variable frontend `VITE_*` qui serait accessible depuis le navigateur.
 
 ## Architecture
 
@@ -161,6 +164,7 @@ npm.cmd run typecheck
 npx.cmd playwright install chromium
 Pop-Location
 .\.venv\Scripts\python scripts\test_ui.py
+.\.venv\Scripts\python scripts\test_ui.py --onboarding
 ```
 
 Le test Chromium couvre l’inscription, l’import PDF, la correction, la validation, la citation, le changement de compte, les paramètres et la navigation mobile. Les tests des adaptateurs externes utilisent des réponses simulées. Pour vérifier un fournisseur en direct, utiliser **Tester le modèle** dans les paramètres.

@@ -105,18 +105,18 @@ export function ModelSettings({
         <span className="stat-icon">
           <CircuitBoard size={18} />
         </span>
-        <h2>Modèle d’IA</h2>
+        <h2>Modèle d’analyse</h2>
         <Badge variant="secondary" className="max-w-full truncate">
           Actif · {health.model || providerNames.local}
         </Badge>
       </div>
       <p className="muted">
-        Ce choix s’applique à tes prochaines analyses, aux synthèses et aux
-        réponses de l’assistant et de MCP.
+        Ce modèle analyse les documents, produit les synthèses et répond aux
+        questions de l’assistant et de MCP.
       </p>
       <fieldset disabled={!!busy} className="grid w-full min-w-0 gap-4">
         <label className="grid gap-2 font-medium">
-          Fournisseur
+          Fournisseur d’analyse
           <select
             className="h-9 w-full rounded-md border bg-background px-3 font-normal shadow-xs"
             value={provider}
@@ -140,10 +140,14 @@ export function ModelSettings({
         )}
         {provider !== "local" && (
           <>
-            {auth ? (
+            {provider === "gemini" ? (
+              <p className="muted">
+                Votre clé Gemini personnelle est utilisée pour cette analyse.
+              </p>
+            ) : auth ? (
               <div className="grid gap-2">
                 <label className="grid gap-2 font-medium">
-                  Clé API personnelle
+                  Clé API personnelle · {providerNames[provider]}
                   <Input
                     type="password"
                     autoComplete="off"
@@ -165,7 +169,7 @@ export function ModelSettings({
                 </label>
                 <p className="text-xs text-muted-foreground">
                   {auth === "server"
-                    ? "Laisse vide pour utiliser la clé du serveur. "
+                    ? "Laissez vide pour utiliser la clé du serveur. "
                     : ""}
                   Les clés personnelles sont chiffrées sur ce poste.
                 </p>
@@ -182,8 +186,8 @@ export function ModelSettings({
               </div>
             ) : (
               <p className="muted">
-                Démarre {providerNames[provider]} sur ce poste au port{" "}
-                {provider === "ollama" ? "11434" : "1234"} et charge un modèle
+                Démarrez {providerNames[provider]} sur ce poste au port{" "}
+                {provider === "ollama" ? "11434" : "1234"} et chargez un modèle
                 compatible JSON.
               </p>
             )}
@@ -246,14 +250,9 @@ export function ModelSettings({
           </>
         )}
         <div className="rounded-lg bg-muted p-3 text-sm">
-          {provider === "gemini"
-            ? "Les documents, extraits vidéo et questions sont traités par Google. Recherche hybride avec Gemini Embedding 2 et LanceDB."
-            : (auth
-                ? "Les passages et questions sont envoyés à " +
-                  providerNames[provider] +
-                  ". "
-                : "Traitement sur ce poste. ") +
-              "Recherche textuelle PostgreSQL sans appel à Gemini."}
+          {health.cloud
+            ? "La recherche reste assurée par Gemini Embedding 2 et LanceDB. Changer le modèle d’analyse ne modifie pas les vecteurs existants."
+            : "Recherche textuelle PostgreSQL hors ligne."}
         </div>
         {provider !== "local" && (
           <p className="text-xs text-muted-foreground">

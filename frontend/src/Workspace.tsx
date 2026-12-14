@@ -6,6 +6,7 @@ import { Dashboard, Library } from "@/components/library";
 import { ImportDialog } from "@/components/import-dialog";
 import { SourceDetail } from "@/components/source-detail";
 import { Assistant } from "@/components/assistant";
+import { GeminiKey } from "@/components/gemini-key";
 import { Settings } from "@/components/settings";
 import { Button } from "@/components/ui/button";
 import {
@@ -94,6 +95,32 @@ export default function Workspace({ account }: { account: Account }) {
       return () => clearTimeout(timer);
     }
   }, [toast]);
+  if (loading)
+    return (
+      <div className="empty" role="status">
+        Ouverture de Strate…
+      </div>
+    );
+  if (health?.cloud && health.keys.gemini !== "personal") {
+    return (
+      <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 px-4 py-10">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Configurer votre espace Strate
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Compte de {account.email}. Google Gemini est proposé par défaut. Vous
+          pourrez choisir un autre modèle d’analyse dans les paramètres.
+        </p>
+        <GeminiKey health={health} refresh={refresh} />
+        <Button
+          variant="ghost"
+          onClick={() => window.dispatchEvent(new Event("strate-logout"))}
+        >
+          Se déconnecter
+        </Button>
+      </main>
+    );
+  }
   const view = route.view;
   return (
     <WorkspaceShell

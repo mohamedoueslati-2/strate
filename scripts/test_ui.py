@@ -22,11 +22,25 @@ def main():
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         url = f"http://127.0.0.1:{listener.getsockname()[1]}"
-        os.environ.update(STRATE_DATA_DIR=folder, STRATE_MODE="local", STRATE_API_URL=url)
+        onboarding = "--onboarding" in sys.argv
+        os.environ.update(
+            STRATE_DATA_DIR=folder,
+            STRATE_MODE="auto" if onboarding else "local",
+            STRATE_API_URL=url,
+        )
         sys.path.insert(0, str(ROOT / "backend"))
         from atelier import db
         from atelier.main import app
 
+        if onboarding:
+            # Stub only Google's verification request. Never send test keys to a real provider.
+            from atelier import retrieval
+
+            def verify(key):
+                if key != "demo-credential":
+                    raise ValueError("Clé de test invalide.")
+
+            retrieval.verify_embedding_key = verify
         schema = "strate_ui_test_" + uuid4().hex
         db.namespace = lambda: schema
 
@@ -42,14 +56,20 @@ def main():
             subprocess.run(
                 [shutil.which("node") or "node", "tests/upload.cjs"],
                 cwd=ROOT / "frontend",
-                env={**os.environ, "STRATE_TEST_API": url},
+                env={
+                    **os.environ,
+                    "STRATE_TEST_API": url,
+                    "STRATE_TEST_ONBOARDING": str(int(onboarding)),
+                },
                 check=True,
             )
         finally:
             server.should_exit = True
             thread.join(timeout=15)
             with db.database() as conn:
-                conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
+                conn.execute(
+                    sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema))
+                )
 
 
 if __name__ == "__main__":

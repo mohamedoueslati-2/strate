@@ -35,6 +35,52 @@ async function testUpload() {
     await page.getByLabel("Adresse e-mail").fill("camille@example.org");
     await page.locator("#password").fill("Compte-test-2026");
     await page.getByRole("button", { name: "Créer mon compte" }).click();
+    if (process.env.STRATE_TEST_ONBOARDING === "1") {
+      const input = page.getByLabel("Clé API Gemini personnelle");
+      const save = page.getByRole("button", {
+        name: "Vérifier et enregistrer",
+      });
+      await input.waitFor();
+      assert.ok(await save.isDisabled());
+      await input.fill("invalid");
+      await save.click();
+      await page.getByRole("alert").waitFor();
+      await input.fill("demo-credential");
+      await save.click();
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name: "Paramètres" })
+        .click();
+      const provider = page.getByRole("combobox", { name: "Fournisseur" });
+      await provider.waitFor();
+      assert.equal(await provider.inputValue(), "gemini");
+      await provider.selectOption("anthropic");
+      await page.getByLabel(/Clé API personnelle/).waitFor();
+      await page.getByText(/La recherche reste assurée/).waitFor();
+      await provider.selectOption("openai");
+      await page.getByText(/La recherche reste assurée/).waitFor();
+      await provider.selectOption("local");
+      await page.getByRole("button", { name: "Enregistrer le modèle" }).click();
+      await page.getByText(/Actif · Extraction/).waitFor();
+      await page.reload();
+      await page.getByText(/Actif · Extraction/).waitFor();
+      await page
+        .getByText("Clé personnelle enregistrée", { exact: true })
+        .waitFor();
+      await page.getByRole("button", { name: "Se déconnecter" }).click();
+      await page.getByRole("button", { name: "Créer un compte" }).click();
+      await page.getByLabel("Nom", { exact: true }).fill("Alex");
+      await page.getByLabel("Adresse e-mail").fill("alex@example.org");
+      await page.locator("#password").fill("Compte-test-2026");
+      await page.getByRole("button", { name: "Créer mon compte" }).click();
+      await input.waitFor();
+      assert.equal(await input.inputValue(), "");
+      assert.deepEqual(errors, []);
+      console.log(
+        "Clé personnelle, fournisseur par défaut, changement de modèle et second compte vérifiés.",
+      );
+      return;
+    }
     await page.getByRole("button", { name: "Importer des fichiers" }).click();
     const fixture = path.resolve(
       __dirname,

@@ -44,7 +44,7 @@ export const providerNames = {
   anthropic: "Anthropic · Claude",
   ollama: "Ollama",
   lmstudio: "LM Studio",
-  local: "Extraction sans IA",
+  local: "Extraction sans LLM",
 };
 export type Provider = keyof typeof providerNames;
 export type Health = {
