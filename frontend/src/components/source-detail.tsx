@@ -1,6 +1,14 @@
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Card } from "./ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -12,7 +20,8 @@ import {
   Image as ImageIcon,
   LoaderCircle,
   RefreshCw,
-  RotateCcw,
+  Pencil,
+  Trash2,
   Save,
   X,
 } from "lucide-react";
@@ -47,9 +56,18 @@ export function SourceDetail({
     [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState(""),
     [parts, setParts] = useState<Passage[]>([]),
-    [selected, setSelected] = useState(Math.max(0, position - 1)),
+    [selected, setSelected] = useState(position),
     [tab, setTab] = useState("structured");
   const [reload, setReload] = useState(0);
+  const [dialog, setDialog] = useState<
+    "rename" | "delete" | "passage" | "reopen" | null
+  >(null);
+  const [name, setName] = useState("");
+  const [dialogError, setDialogError] = useState("");
+  function open(action: typeof dialog) {
+    setDialogError("");
+    setDialog(action);
+  }
   function display(data: Detail) {
     setSource(data);
     setSummary(data.summary);
@@ -81,7 +99,8 @@ export function SourceDetail({
     };
   }, [id, reload]);
   useEffect(() => {
-    setSelected(Math.max(0, position - 1));
+    setSelected(position);
+    setTab("structured");
   }, [position]);
   async function act(
     decision: "save" | "approve" | "reject" | "reopen" | "retry",
@@ -90,12 +109,13 @@ export function SourceDetail({
     setBusy(true);
     setError("");
     try {
+      const originals = new Map(source.passages.map((p) => [p.id, p]));
       const updates = parts
-        .filter(
-          (p, i) =>
-            p.title !== source.passages[i].title ||
-            p.text !== source.passages[i].text,
-        )
+        .filter((p) => {
+          const original = originals.get(p.id);
+          originals.delete(p.id);
+          return p.title !== original?.title || p.text !== original?.text;
+        })
         .map(({ id, title, text }) => ({ id, title, text }));
       const data = await api<Detail>(
         "/api/sources/" + id + (decision === "retry" ? "/retry" : "/review"),
@@ -106,11 +126,13 @@ export function SourceDetail({
               decision,
               summary,
               passages: updates,
+              removed: [...originals.keys()],
             }),
       );
       display(data);
       changed();
-      setReload((v) => v + 1);
+      if (["processing", "indexing"].includes(data.status))
+        setReload((v) => v + 1);
       notify(
         {
           save: "Modifications enregistrées.",
@@ -126,9 +148,51 @@ export function SourceDetail({
       setBusy(false);
     }
   }
-  const pick = Math.min(selected, Math.max(0, parts.length - 1)),
+  const pick = Math.max(
+      0,
+      parts.findIndex((p) => p.position === selected),
+    ),
     part = parts[pick],
     editable = source?.status === "review";
+  async function confirmAction() {
+    if (!source || busy) return;
+    if (dialog === "passage") {
+      if (parts.length <= 1) return;
+      setSelected((parts[pick + 1] ?? parts[pick - 1]).position);
+      setParts(parts.filter((p) => p.id !== part.id));
+      open(null);
+      return;
+    }
+    if (dialog === "reopen") {
+      open(null);
+      setTab("structured");
+      await act("reopen");
+      return;
+    }
+    setBusy(true);
+    const url = "/api/sources/" + id;
+    try {
+      if (dialog === "delete") {
+        await api(url + "?revision=" + source.revision, { method: "DELETE" });
+        navigate("bibliotheque");
+        notify("Source supprimée.");
+      } else {
+        const data = await api<Detail>(url, {
+          ...json({ name, revision: source.revision }),
+          method: "PATCH",
+        });
+        // Keep unsaved passage edits and summary intact.
+        setSource(data);
+        notify("Source renommée.");
+      }
+      open(null);
+      changed();
+    } catch (e) {
+      setDialogError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   function edit(key: "title" | "text", value: string) {
     setParts((prev) =>
       prev.map((p, i) => (i === pick ? { ...p, [key]: value } : p)),
@@ -230,13 +294,118 @@ export function SourceDetail({
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => act("reopen")}
+            onClick={() => open("reopen")}
           >
-            <RotateCcw size={15} />
-            Rouvrir la validation
+            <Pencil size={15} />
+            Modifier le contenu
           </Button>
         )}
+        {!["processing", "indexing"].includes(source.status) && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setName(source.name.slice(0, -source.extension.length));
+                open("rename");
+              }}
+            >
+              <Pencil /> Renommer
+            </Button>
+            <Button
+              variant="ghost"
+              className="text-destructive"
+              size="sm"
+              disabled={busy}
+              onClick={() => open("delete")}
+            >
+              <Trash2 /> Supprimer la source
+            </Button>
+          </>
+        )}
       </div>
+      <Dialog
+        open={!!dialog}
+        onOpenChange={(visible) => {
+          if (!visible && !busy) open(null);
+        }}
+      >
+        <DialogContent>
+          <form
+            className="grid gap-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void confirmAction();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {dialog === "rename"
+                  ? "Renommer la source"
+                  : dialog === "passage"
+                    ? "Supprimer ce passage ?"
+                    : dialog === "reopen"
+                      ? "Modifier le contenu ?"
+                      : "Supprimer la source ?"}
+              </DialogTitle>
+              <DialogDescription className="break-words">
+                {dialog === "rename"
+                  ? "Le nom sera mis à jour dans la bibliothèque et les prochaines citations."
+                  : dialog === "passage"
+                    ? `« ${part?.locator} » sera retiré à l’enregistrement. Vérifiez aussi la synthèse. Le fichier original reste intact.`
+                    : dialog === "reopen"
+                      ? "La source repassera en validation. L’assistant pourra la consulter après une nouvelle validation et indexation."
+                      : `Le fichier « ${source.name} », ses passages et son index seront définitivement supprimés de Strate.`}
+              </DialogDescription>
+            </DialogHeader>
+            {dialog === "rename" && (
+              <label className="grid gap-2 text-sm">
+                Nom de la source
+                <span className="flex items-center gap-2">
+                  <Input
+                    required
+                    maxLength={245 - source.extension.length}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                  {source.extension}
+                </span>
+              </label>
+            )}
+            {dialogError && (
+              <p role="alert" className="text-sm text-destructive">
+                {dialogError}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => open(null)}
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                variant={
+                  dialog === "delete" || dialog === "passage"
+                    ? "destructive"
+                    : "default"
+                }
+                disabled={busy || (dialog === "rename" && !name.trim())}
+              >
+                {dialog === "rename"
+                  ? "Renommer"
+                  : dialog === "reopen"
+                    ? "Modifier"
+                    : "Supprimer"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       {parts.length > 0 && (
         <>
           <Card className="panel analysis-panel">
@@ -275,18 +444,18 @@ export function SourceDetail({
                   <button
                     aria-label="Passage précédent"
                     disabled={!pick}
-                    onClick={() => setSelected(pick - 1)}
+                    onClick={() => setSelected(parts[pick - 1].position)}
                   >
                     <ChevronLeft size={16} />
                   </button>
                   <label>
                     <span className="sr-only">Sélectionner un passage</span>
                     <select
-                      value={pick}
+                      value={part.position}
                       onChange={(e) => setSelected(Number(e.target.value))}
                     >
                       {parts.map((p, i) => (
-                        <option key={p.id} value={i}>
+                        <option key={p.id} value={p.position}>
                           {i + 1} · {p.locator}
                         </option>
                       ))}
@@ -295,10 +464,21 @@ export function SourceDetail({
                   <button
                     aria-label="Passage suivant"
                     disabled={pick === parts.length - 1}
-                    onClick={() => setSelected(pick + 1)}
+                    onClick={() => setSelected(parts[pick + 1].position)}
                   >
                     <ChevronRight size={16} />
                   </button>
+                  {editable && parts.length > 1 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      disabled={busy}
+                      onClick={() => open("passage")}
+                    >
+                      <Trash2 /> Supprimer le passage
+                    </Button>
+                  )}
                 </div>
               </div>
               <div className="passage-grid">
@@ -388,6 +568,19 @@ export function SourceDetail({
           )}
           {editable && (
             <div className="review-actions">
+              {parts.length < source.passages.length && (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    const kept = new Map(parts.map((p) => [p.id, p]));
+                    setParts(source.passages.map((p) => kept.get(p.id) ?? p));
+                  }}
+                >
+                  Annuler les suppressions (
+                  {source.passages.length - parts.length})
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 disabled={busy}

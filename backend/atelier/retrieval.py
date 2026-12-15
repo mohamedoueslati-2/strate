@@ -69,6 +69,11 @@ def _embed(google, text, media=None):
     return vector
 
 
+def remove_vectors(source_id):
+    escaped = source_id.replace("'", "''")
+    vectors().delete(f"source_id = '{escaped}'")
+
+
 def index(source, passages):
     if config.MODE == "local":
         return "local"

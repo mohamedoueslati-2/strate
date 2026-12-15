@@ -109,7 +109,7 @@ async function testUpload() {
       fullPage: true,
     });
     await page.getByRole("button", { name: "Valider et indexer" }).click();
-    await page.getByRole("button", { name: "Rouvrir la validation" }).waitFor();
+    await page.getByRole("button", { name: "Modifier le contenu" }).waitFor();
     await page
       .getByRole("navigation")
       .getByRole("button", { name: "Assistant" })

@@ -81,7 +81,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=list(origins),
     allow_credentials=True,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -128,6 +128,23 @@ def detail(source_id: str):
     if result := db.source_detail(source_id):
         return result
     raise HTTPException(404, "Source introuvable.")
+
+
+@app.patch("/api/sources/{source_id}")
+def rename(source_id: str, body: workflow.Rename):
+    try:
+        return workflow.rename(source_id, body)
+    except KeyError:
+        raise HTTPException(404, "Source introuvable.")
+
+
+@app.delete("/api/sources/{source_id}")
+def remove(source_id: str, revision: int):
+    try:
+        workflow.remove(source_id, revision)
+    except KeyError:
+        raise HTTPException(404, "Source introuvable.")
+    return {"deleted": True}
 
 
 @app.post("/api/sources/{source_id}/review")

@@ -26,7 +26,11 @@ def client(http, tmp_path, monkeypatch):
     http.cookies.clear()
     response = http.post(
         "/api/auth/register",
-        json={"name": "Test", "email": "test@example.org", "password": "test-workflow-2026"},
+        json={
+            "name": "Test",
+            "email": "test@example.org",
+            "password": "test-workflow-2026",
+        },
     )
     assert response.status_code == 201
     token = db.owner.set(response.json()["id"])
@@ -57,7 +61,8 @@ def review(client, doc, decision, **updates):
 
 
 @pytest.mark.parametrize(
-    ("ext", "locator"), [(".pdf", "Page 1"), (".docx", "Section 1"), (".pptx", "Diapositive 1")]
+    ("ext", "locator"),
+    [(".pdf", "Page 1"), (".docx", "Section 1"), (".pptx", "Diapositive 1")],
 )
 def test_document_formats(client, ext, locator):
     doc = sample(client, ext)
@@ -134,7 +139,13 @@ def test_silent_video_preserves_time_and_manual_visual_description(client, tmp_p
     part = doc["passages"][0]
     assert part["start"] == 0 and part["end"] > 0
     assert review(client, doc, "approve").status_code == 400
-    edits = [{"id": part["id"], "title": "Fond bleu", "text": "La séquence affiche un fond bleu."}]
+    edits = [
+        {
+            "id": part["id"],
+            "title": "Fond bleu",
+            "text": "La séquence affiche un fond bleu.",
+        }
+    ]
     assert review(client, doc, "approve", passages=edits).json()["status"] == "ready"
     assert retrieval.search("bleu")[0]["original_url"].endswith("#t=0.0")
 
@@ -233,7 +244,10 @@ def test_account_boundaries(client):
     url = "/api/sources/" + doc["id"]
     cookie = client.cookies.get("strate_session")
     bearer = client.post("/api/auth/token").json()["token"]
-    headers = {"Authorization": "Bearer " + bearer, "Accept": "application/json, text/event-stream"}
+    headers = {
+        "Authorization": "Bearer " + bearer,
+        "Accept": "application/json, text/event-stream",
+    }
     request = {
         "jsonrpc": "2.0",
         "id": 1,
@@ -264,9 +278,12 @@ def test_account_boundaries(client):
     for path in (url, url + "/file", doc["passages"][0]["preview_url"]):
         assert client.get(path).status_code == 404
     assert client.post(url + "/retry").status_code == 404
+    assert client.delete(url, params={"revision": doc["revision"]}).status_code == 404
+    assert client.patch(url, json={"revision": doc["revision"], "name": "test"}).status_code == 404
     assert review(client, doc, "reopen").status_code == 404
     assert not client.post(
-        "/api/ask", json={"question": doc["passages"][0]["title"], "source_id": doc["id"]}
+        "/api/ask",
+        json={"question": doc["passages"][0]["title"], "source_id": doc["id"]},
     ).json()["citations"]
     headers["Authorization"] = "Bearer " + client.post("/api/auth/token").json()["token"]
     client.cookies.clear()
@@ -367,7 +384,12 @@ def test_custom_models(client, monkeypatch, provider):
         )
 
     monkeypatch.setattr(providers.httpx, "request", request)
-    payload = {"provider": provider, "model": "gpt-test", "api_key": secret, "vision": True}
+    payload = {
+        "provider": provider,
+        "model": "gpt-test",
+        "api_key": secret,
+        "vision": True,
+    }
     assert client.post("/api/models/list", json=payload).is_success
     assert client.post("/api/models/test", json=payload).is_success
     saved = client.post("/api/models", json=payload)
@@ -385,7 +407,11 @@ def test_custom_models(client, monkeypatch, provider):
     assert client.post("/api/models/forget", json={"provider": provider}).is_success
     assert client.post(
         "/api/auth/register",
-        json={"name": "Other", "email": "other@example.org", "password": "other-test-2026"},
+        json={
+            "name": "Other",
+            "email": "other@example.org",
+            "password": "other-test-2026",
+        },
     ).is_success
     assert client.get("/api/models").json()["mode"] == "gemini"
     assert client.get("/api/models").json()["keys"]["gemini"] == "missing"
@@ -431,3 +457,31 @@ def test_personal_gemini_required_and_rotated(client, monkeypatch):
     assert providers.current().embedding_key.get_secret_value() == "test-user-key-2"
     assert client.post(models + "/forget", json={"provider": "gemini"}).is_success
     assert client.post("/api/examples").status_code == 403
+
+
+def test_source_management(client):
+    doc = sample(client, ".pptx")
+    url = "/api/sources/" + doc["id"]
+    rev = doc["revision"]
+    assert client.patch(url, json={"revision": rev, "name": "../test"}).status_code == 400
+    renamed = client.patch(url, json={"revision": rev, "name": "Projet été"}).json()
+    assert renamed["name"] == "Projet été.pptx"
+    assert client.delete(url, params={"revision": rev}).status_code == 409
+    ids = [p["id"] for p in doc["passages"]]
+    assert review(client, renamed, "save", removed=ids).status_code == 400
+    assert review(client, renamed, "save", removed=["other"]).status_code == 400
+    saved = review(
+        client,
+        renamed,
+        "approve",
+        removed=ids[:-1],
+        summary="Corrigé",
+        passages=[{"id": ids[-1], "title": "Titre", "text": "Azimut corrigé"}],
+    ).json()
+    assert saved["passage_count"] == 1 and saved["summary"] == "Corrigé"
+    assert client.get(saved["passages"][0]["preview_url"]).is_success
+    assert retrieval.search("azimut")[0]["position"] == len(ids)
+    assert client.delete(url, params={"revision": saved["revision"]}).is_success
+    assert client.get(url).status_code == 404
+    assert not config.directory(doc["id"]).exists()
+    assert not retrieval.search("azimut")

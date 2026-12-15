@@ -31,6 +31,12 @@ class Review(BaseModel):
     decision: Literal["save", "approve", "reject", "reopen"]
     summary: str = Field(default="", max_length=80000)
     passages: list[PassageEdit] = Field(default_factory=list)
+    removed: list[str] = Field(default_factory=list)
+
+
+class Rename(BaseModel):
+    revision: int
+    name: str = Field(min_length=1, max_length=245)
 
 
 def friendly_error(exc):
@@ -94,7 +100,8 @@ def register(stream, filename, *, example=False):
 def stage(source_id, label):
     with connect() as db:
         db.execute(
-            "UPDATE sources SET stage=%s,quota_retry_at=NULL WHERE id=%s", (label, source_id)
+            "UPDATE sources SET stage=%s,quota_retry_at=NULL WHERE id=%s",
+            (label, source_id),
         )
 
 
@@ -110,7 +117,11 @@ def structure_passages(source_id, passages, folder):
     for i, passage in enumerate(passages, 1):
         stage(source_id, f"structure:{i}/{len(passages)}")
         active = providers.current()
-        inputs = [active.model_dump(exclude={"key", "embedding_key"}), passage.locator, passage.raw]
+        inputs = [
+            active.model_dump(exclude={"key", "embedding_key"}),
+            passage.locator,
+            passage.raw,
+        ]
         digest = hashlib.sha256(json.dumps(inputs, ensure_ascii=False).encode())
         if media := passage.clip or passage.visual:
             with (folder / media).open("rb") as stream:
@@ -174,7 +185,8 @@ def analyze(source):
 def index_approved(source):
     with connect() as db:
         passages = db.execute(
-            "SELECT * FROM passages WHERE source_id=%s ORDER BY position", (source["id"],)
+            "SELECT * FROM passages WHERE source_id=%s ORDER BY position",
+            (source["id"],),
         ).fetchall()
     engine = retrieval.index(source, passages)
     with connect() as db:
@@ -195,7 +207,9 @@ def run(source_id):
         with (
             providers.using(
                 providers.resolve(
-                    selection, row["credentials"], indexing=source["status"] == "indexing"
+                    selection,
+                    row["credentials"],
+                    indexing=source["status"] == "indexing",
                 )
             ),
             quota.for_source(source_id),
@@ -229,13 +243,50 @@ def recover():
             owner.reset(token)
 
 
+def locked_source(db, source_id, revision):
+    source = db.execute("SELECT * FROM sources WHERE id=%s FOR UPDATE", (source_id,)).fetchone()
+    if not source:
+        raise KeyError(source_id)
+    if revision != source["revision"]:
+        raise Conflict("Cette source a changé. Rechargez-la avant de continuer.")
+    if source["status"] in {"processing", "indexing"}:
+        raise Conflict("Attendez la fin du traitement.")
+    return source
+
+
+def rename(source_id, body):
+    with connect() as db:
+        source = locked_source(db, source_id, body.revision)
+        ext = source["extension"]
+        name = body.name.strip()
+        if name.lower().endswith(ext):
+            name = name[: -len(ext)].strip()
+        if not name.strip(". ") or any(c in '/\\:*?"<>|' or ord(c) < 32 for c in name):
+            raise ValueError("Choisissez un nom de fichier valide.")
+        db.execute(
+            "UPDATE sources SET name=%s, revision=revision+1 WHERE id=%s",
+            (name + ext, source_id),
+        )
+    return source_detail(source_id)
+
+
+def remove(source_id, revision):
+    with connect() as db:
+        source = locked_source(db, source_id, revision)
+        folder = config.directory(source_id)
+        if folder.is_symlink() or folder.resolve().parent != (config.DATA / "sources").resolve():
+            raise ValueError("Dossier de source invalide.")
+        db.execute("DELETE FROM passages WHERE source_id=%s", (source_id,))
+        db.execute("DELETE FROM sources WHERE id=%s", (source_id,))
+        if source["index_engine"] == "gemini":
+            retrieval.remove_vectors(source_id)
+        if folder.exists():
+            shutil.rmtree(folder)
+
+
 def review(source_id, body):
     with connect() as db:
-        source = db.execute("SELECT * FROM sources WHERE id=%s FOR UPDATE", (source_id,)).fetchone()
-        if not source:
-            raise KeyError(source_id)
-        if body.revision != source["revision"]:
-            raise Conflict("Cette source a changé. Rechargez-la avant de valider.")
+        source = locked_source(db, source_id, body.revision)
         if body.decision == "reopen":
             failed_index = source["status"] == "error" and source["stage"] == "index"
             if source["status"] not in {"ready", "rejected"} and not failed_index:
@@ -248,6 +299,17 @@ def review(source_id, body):
         else:
             if source["status"] != "review":
                 raise Conflict("Seule une source en attente de validation peut être modifiée.")
+            if body.removed:
+                deleted = db.execute(
+                    "DELETE FROM passages WHERE source_id=%s AND id=ANY(%s)",
+                    (source_id, body.removed),
+                )
+                if deleted.rowcount != len(body.removed):
+                    raise ValueError("Liste de passages invalide.")
+                if not db.execute(
+                    "SELECT 1 FROM passages WHERE source_id=%s LIMIT 1", (source_id,)
+                ).fetchone():
+                    raise ValueError("Conservez au moins un passage ou supprimez la source.")
             for edit in body.passages:
                 changed = db.execute(
                     "UPDATE passages SET title=%s,text=%s WHERE id=%s AND source_id=%s",
@@ -276,6 +338,9 @@ def review(source_id, body):
                     source_id,
                 ),
             )
+            if body.removed and source["index_engine"] == "gemini":
+                # The entire source is hidden until all remaining passages are reindexed.
+                retrieval.remove_vectors(source_id)
     if body.decision == "approve":
         schedule(source_id)
     return source_detail(source_id)
