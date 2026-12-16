@@ -10,32 +10,37 @@ Strate transforme des documents et des vidéos en une bibliothèque interrogeabl
 
 ## Installation sous Windows
 
-Strate fonctionne sur un poste local, sans Docker. Le lanceur PowerShell prépare les dépendances, démarre PostgreSQL et FastAPI, puis sert l’interface React avec Vite.
+Installer Docker Desktop avec les conteneurs Linux et ouvrir le terminal à la racine du projet. Docker installe Python, FFmpeg, Node.js et PostgreSQL dans les images.
 
-| Prérequis | Configuration testée |
-| --- | --- |
-| Python | 3.12 avec `py -3.12` ou `python` |
-| Node.js et npm | Node.js 22.14.0 |
-| PostgreSQL | Binaires de PostgreSQL 18 dans `C:\Program Files\PostgreSQL\18\bin` |
-| FFmpeg | `ffmpeg` et `ffprobe` accessibles dans le PATH |
-
-Depuis la racine du dépôt, ouvrir PowerShell et exécuter
+**1. Préparer la configuration** au premier démarrage uniquement.
 
 ```powershell
-.\start.ps1
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Renseigner `LOCAL_DB_PASSWORD` dans `.env` avant de créer la base. Conserver le mot de passe existant lors des redémarrages. Chaque utilisateur saisit sa clé Google AI Studio dans Strate.
+
+**2. Construire et démarrer les trois services.**
+
+```console
+docker compose up -d --build --wait
+docker compose ps
 ```
 
 Ouvrir **[Strate sur 127.0.0.1:3010](http://127.0.0.1:3010)**. La [documentation de l’API](http://127.0.0.1:8010/docs) et [l’état du serveur](http://127.0.0.1:8010/api/health) sont accessibles sur le port 8010.
 
 Le premier démarrage nécessite Internet pour installer les dépendances. La première transcription audio télécharge le modèle Whisper si son cache est vide. Dans la configuration par défaut, chaque compte doit fournir sa propre clé Google AI Studio, même si l’analyse est assurée par un autre modèle.
 
+**3. Consulter les journaux ou arrêter la pile.**
+
 | Commande | Effet |
 | --- | --- |
-| `.\start.ps1` | Démarre les services et Vite avec rechargement du frontend |
-| `.\stop.ps1` | Arrête les services locaux gérés par le projet et conserve les données |
-| `.\start.ps1 -Production` | Compile React puis sert le résultat en prévisualisation locale avec Vite |
+| `docker compose logs -f backend` | Affiche les journaux de FastAPI |
+| `docker compose down` | Arrête et retire les conteneurs en gardant les volumes |
+| `docker compose up -d --wait` | Redémarre avec les images existantes |
+| `docker compose exec postgres psql -U strate -d postgres` | Ouvre la console SQL |
 
-Arrêter les services avant de changer de mode ou de modifier la configuration du serveur. La prévisualisation compilée est destinée à un usage local.
+Après une modification du code ou des ports, relancer la commande de construction de l’étape 2. Les ports sont liés à la boucle locale du PC.
 
 ## Premier essai
 
@@ -72,8 +77,8 @@ Les scans et les images sans texte nécessitent un modèle de vision ou une desc
 | Google AI Studio, présélectionné | Même clé personnelle que pour Gemini Embedding 2 |
 | OpenAI GPT | Clé personnelle ou `OPENAI_API_KEY` |
 | Anthropic Claude | Clé personnelle ou `ANTHROPIC_API_KEY` |
-| Ollama | Modèle chargé sur `127.0.0.1:11434` |
-| LM Studio | Serveur compatible OpenAI sur `127.0.0.1:1234` |
+| Ollama | Modèle chargé sur le PC, accessible via `host.docker.internal:11434` |
+| LM Studio | Serveur compatible OpenAI sur le PC via `host.docker.internal:1234` |
 | Extraction sans LLM | Extraction et transcription sur le poste, réponses sous forme d’extraits |
 
 Le choix est propre au compte. Il s’applique aux nouveaux imports, aux relances, aux synthèses et aux réponses de l’assistant et de MCP. Une tâche déjà lancée conserve le modèle choisi à sa mise en file.
@@ -82,11 +87,7 @@ Le choix est propre au compte. Il s’applique aux nouveaux imports, aux relance
 
 ### Variables d’environnement
 
-Le serveur lit le fichier `.env` à la racine. Pour le créer sans écraser une configuration existante, utiliser
-
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
+Compose lit `.env` à la racine. Seule l’adresse publique de l’API est fournie à la compilation React.
 
 | Variable | Rôle |
 | --- | --- |
@@ -94,9 +95,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 | `GEMINI_MODEL` | Modèle de génération Gemini par défaut |
 | `GEMINI_REQUESTS_PER_MINUTE` | Cadence de génération par modèle, 15 par défaut |
 | `WHISPER_MODEL` | Modèle multilingue `base` par défaut ou chemin vers un modèle CTranslate2 local |
-| `STRATE_PG_BIN` | Chemin du dossier contenant les exécutables PostgreSQL |
-| `STRATE_DATABASE_URL` | Connexion à une base PostgreSQL gérée séparément, avec droit de créer un schéma |
-| `STRATE_DATA_DIR` | Dossier des fichiers et des vecteurs, par défaut `data/` |
+| `LOCAL_DB_PORT` | Port PostgreSQL local, 15432 par défaut. |
+| `LOCAL_DB_PASSWORD` | Mot de passe PostgreSQL du rôle `strate`. Modifier le fichier seul ne change pas le mot de passe d’une base déjà initialisée. |
+| `FRONTEND_PORT` et `API_PORT` | Ports locaux de React et FastAPI, 3010 et 8010 par défaut. |
 
 Seules les clés serveur OpenAI et Anthropic peuvent être communes. Les clés personnelles ont priorité. Ne jamais placer une clé dans une variable frontend `VITE_*` qui serait accessible depuis le navigateur.
 
@@ -104,7 +105,7 @@ Seules les clés serveur OpenAI et Anthropic peuvent être communes. Les clés p
 
 ```mermaid
 flowchart LR
-  UI[React · Vite] --> API[FastAPI]
+  UI[React · Nginx] --> API[FastAPI]
   MCP[Assistant MCP] --> API
   API --> PG[(PostgreSQL)]
   API --> W[File de traitement]
@@ -126,6 +127,11 @@ flowchart LR
 | [extraction.py](backend/atelier/extraction.py) · [extractors](backend/atelier/extractors) | PyMuPDF, python-docx, python-pptx, FFmpeg et faster-whisper |
 | [agents.py](backend/atelier/agents.py) · [providers.py](backend/atelier/providers.py) | Deux agents LangChain pour Gemini et adaptateurs JSON pour les autres modèles |
 | [retrieval.py](backend/atelier/retrieval.py) · [mcp_server.py](backend/atelier/mcp_server.py) | Recherche textuelle, vecteurs de 768 dimensions, citations et outils MCP |
+| [config.py](backend/atelier/config.py) · [quota.py](backend/atelier/quota.py) | Configuration et gestion des limites des requêtes IA |
+| [docker-compose.yml](docker-compose.yml) | Ports, configuration, volumes et ordre de démarrage |
+| [frontend](frontend/Dockerfile) · [backend](backend/Dockerfile) · [postgres](postgres/Dockerfile) | Images Nginx avec React, FastAPI avec FFmpeg et PostgreSQL 18 |
+| [backend/tests](backend/tests) · [scripts/test_ui.py](scripts/test_ui.py) · [frontend/tests](frontend/tests) | Tests de l’API et des parcours utilisateur dans Chromium |
+| [examples](examples) · [docs](docs) | Fichiers du bouton **Charger les exemples** et capture du tableau de bord |
 
 Un seul worker traite les fichiers. Après une interruption, il reprend les tâches enregistrées. Les passages structurés sont réutilisés si le contenu et les réglages du modèle correspondent. La recherche filtre les sources du compte avant d’interroger LanceDB.
 
@@ -144,16 +150,18 @@ Un nouveau jeton remplace le précédent. La déconnexion du navigateur laisse l
 
 ## Données et sauvegarde
 
-- Le lanceur crée une instance PostgreSQL dédiée dans `%LOCALAPPDATA%\Strate\postgres`, liée à `127.0.0.1:55432`. Conserver `.runtime/postgres-password`. Avec `STRATE_DATABASE_URL`, le lanceur laisse la gestion de la base à son administrateur.
-- Sauvegarder ensemble PostgreSQL, les originaux, les aperçus et les vecteurs de `data/`. Conserver séparément la clé de chiffrement `data/models.key` si des clés personnelles ont été enregistrées. Le chemin absolu du dossier de données détermine le schéma PostgreSQL. Un déplacement nécessite de transférer aussi le schéma.
+- Le volume `strate_postgres` contient les comptes et les passages. Le volume `strate_documents` contient les originaux, les aperçus, LanceDB et la clé de chiffrement `/data/models.key`. Sauvegarder les deux volumes ensemble et protéger la clé.
+- **Éviter `docker compose down -v`** car cette commande supprime les volumes. Une installation neuve ne récupère pas automatiquement une ancienne base Windows. Pour migrer, transférer aussi les fichiers et adapter le nom du schéma PostgreSQL au chemin `/data`.
 - Les mots de passe utilisent Argon2id. Les sessions expirent après sept jours. Les comptes applicatifs ne protègent pas les fichiers contre une personne ayant accès au même compte Windows.
 - Lors d’une migration depuis SQLite, Strate lit une seule fois l’ancien catalogue. Pour retrouver cette bibliothèque, ouvrir **Créer un compte → Récupérer la bibliothèque existante** et saisir le code privé de `data/activation.txt` avant de confirmer. Il est à usage unique.
 
 ## Tests
 
-Laisser Strate démarré et exécuter ces commandes à la racine. Les tests utilisent des catalogues temporaires et des fichiers de démonstration.
+Pour les tests de développement, installer Python 3.12, Node.js 22 et FFmpeg sur le PC. Laisser les conteneurs démarrés et exécuter ces commandes à la racine. Les tests utilisent des catalogues temporaires et des fichiers de démonstration.
 
 ```powershell
+python -m venv .venv
+npm --prefix frontend ci
 .\.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
 Push-Location backend
 ..\.venv\Scripts\python -m pytest -q
@@ -173,7 +181,7 @@ Le test Chromium couvre l’inscription, l’import PDF, la correction, la valid
 
 | Symptôme | Vérification |
 | --- | --- |
-| Un service ne démarre pas | Lire les journaux `.runtime/*.err.log` et vérifier les ports 3010, 8010 et 55432. |
+| Un service ne démarre pas | Lire la sortie du terminal et vérifier les ports 3010, 8010 et le port de PostgreSQL. |
 | Un modèle apparaît dans la liste mais refuse la requête | Tester un autre identifiant et vérifier les droits de la clé et la prise en charge du JSON. |
 | Gemini limite les appels | La file attend le délai annoncé pour une limite temporaire. Pour un quota journalier épuisé, relancer après renouvellement. |
 | Une source manque dans une réponse | Vérifier le compte, le filtre de recherche et le statut **Indexée**. Une source en relecture reste exclue. |
