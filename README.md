@@ -1,16 +1,23 @@
 # Strate
 
-**Retrouver la page, la diapositive ou la séquence vidéo qui justifie une réponse.**
+**Posez une question à vos documents et vidéos, puis ouvrez la page, la diapositive ou la séquence qui justifie la réponse.**
 
-Strate transforme des documents et des vidéos en une bibliothèque interrogeable. Chaque utilisateur peut corriger les passages extraits et décider lesquels rendre accessibles à l’assistant. Les réponses citent les passages validés et permettent de remonter au fichier original.
+Strate extrait et synthétise des PDF, des documents Word, des présentations PowerPoint et des vidéos. Chaque utilisateur dispose de sa propre bibliothèque et choisit son modèle d’analyse. Seuls les contenus validés sont accessibles à l’assistant et aux clients MCP.
 
-[Installation](#installation-sous-windows) · [Premier essai](#premier-essai) · [Modèles](#choisir-un-modèle) · [Architecture](#architecture) · [MCP](#connecter-un-assistant-par-mcp) · [Tests](#tests)
+[Démarrage](#démarrage-avec-docker-compose) · [Premier essai](#premier-essai) · [Modèles](#choisir-un-modèle) · [Architecture](#architecture) · [MCP](#connecter-un-assistant-par-mcp) · [Sauvegarde](#données-et-sauvegarde) · [Tests](#tests)
 
 ![Tableau de bord React de Strate avec une source de démonstration](docs/dashboard.png)
 
-## Installation sous Windows
+## Démarrage avec Docker Compose
 
-Installer Docker Desktop avec les conteneurs Linux et ouvrir le terminal à la racine du projet. Docker installe Python, FFmpeg, Node.js et PostgreSQL dans les images.
+Sous Windows, démarrer Docker Desktop en mode conteneurs Linux. Docker Compose v2 suffit pour exécuter Strate. Les images incluent les dépendances de l’application.
+
+Depuis la racine du dépôt, vérifier que le fichier [docker-compose.yml](docker-compose.yml) est présent. Pour télécharger la version Docker depuis GitHub dans un nouveau dossier, utiliser Git et PowerShell.
+
+```powershell
+git clone --branch codex/strate-compose https://github.com/mohamedoueslati-2/strate.git
+Set-Location strate
+```
 
 **1. Préparer la configuration** au premier démarrage uniquement.
 
@@ -18,7 +25,9 @@ Installer Docker Desktop avec les conteneurs Linux et ouvrir le terminal à la r
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Renseigner `LOCAL_DB_PASSWORD` dans `.env` avant de créer la base. Conserver le mot de passe existant lors des redémarrages. Chaque utilisateur saisit sa clé Google AI Studio dans Strate.
+Renseigner `LOCAL_DB_PASSWORD` dans `.env` avant de créer la base. Conserver ce mot de passe lors des redémarrages. Il sert uniquement à PostgreSQL. Chaque utilisateur crée son propre compte dans Strate.
+
+Pour essayer Strate **sans clé API**, régler `STRATE_MODE=local` avant le démarrage. Ce réglage concerne tous les comptes. La recherche utilise alors le texte des passages et renvoie des extraits. Avec le réglage par défaut `auto`, chaque utilisateur saisit sa clé Google AI Studio dans l’interface.
 
 **2. Construire et démarrer les trois services.**
 
@@ -27,9 +36,15 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Ouvrir **[Strate sur 127.0.0.1:3010](http://127.0.0.1:3010)**. La [documentation de l’API](http://127.0.0.1:8010/docs) et [l’état du serveur](http://127.0.0.1:8010/api/health) sont accessibles sur le port 8010.
+Quand les trois services affichent `healthy`, ouvrir **[Strate](http://127.0.0.1:3010)**.
 
-Le premier démarrage nécessite Internet pour installer les dépendances. La première transcription audio télécharge le modèle Whisper si son cache est vide. Dans la configuration par défaut, chaque compte doit fournir sa propre clé Google AI Studio, même si l’analyse est assurée par un autre modèle.
+| Service | Accès par défaut depuis le PC | Rôle |
+| --- | --- | --- |
+| `frontend` | [127.0.0.1:3010](http://127.0.0.1:3010) | Interface React servie par Nginx |
+| `backend` | [Swagger](http://127.0.0.1:8010/docs) · [État de l’API](http://127.0.0.1:8010/api/health) | Extraction, validation, recherche et MCP |
+| `postgres` | `127.0.0.1:15432` | Base `postgres`, utilisateur `strate`, mot de passe défini dans `.env` |
+
+La construction initiale nécessite Internet. La première transcription audio télécharge aussi le modèle Whisper si le cache est vide, même en mode local.
 
 **3. Consulter les journaux ou arrêter la pile.**
 
@@ -45,11 +60,21 @@ Après une modification du code ou des ports, relancer la commande de constructi
 ## Premier essai
 
 1. **Créer un compte** avec un nom, une adresse e-mail et un mot de passe d’au moins 10 caractères. L’adresse sert d’identifiant local. Aucun e-mail de confirmation ou de récupération n’est envoyé.
-2. **Vérifier et enregistrer** sa clé personnelle [Google AI Studio](https://aistudio.google.com/apikey). Un court texte de vérification est envoyé à Gemini Embedding 2. Une clé refusée ne remplace jamais la précédente.
+2. En mode `auto`, **Vérifier et enregistrer** sa clé personnelle [Google AI Studio](https://aistudio.google.com/apikey). Strate envoie un court texte de vérification à Gemini Embedding 2. En mode `local`, passer directement à l’import.
 3. Dans **Importer des fichiers**, choisir [Relevé topographique.pdf](examples/Relevé%20topographique.pdf). Le bouton **Charger les exemples** importe les quatre fichiers de démonstration.
 4. Dans **Validation**, ouvrir le document. Comparer le texte à la page affichée, corriger les passages si nécessaire, puis choisir **Valider et indexer**.
 5. Dans **Assistant**, demander « À quelle altitude culmine le col des Aulnes ? ». La première page indique **1 840 m**. Ouvrir la citation pour vérifier la réponse.
-6. Choisir **Rouvrir la validation**. La source disparaît immédiatement des recherches et des outils MCP jusqu’à sa prochaine validation.
+
+### Modifier une source après validation
+
+Dans **Bibliothèque**, ouvrir la source à corriger.
+
+| Action | Effet |
+| --- | --- |
+| **Renommer** | Met à jour le nom dans la bibliothèque et les prochaines citations. L’extension reste inchangée. |
+| **Modifier le contenu** | Replace la source en validation et la retire des recherches et de MCP. Corriger les titres, les textes et la synthèse, puis choisir **Valider et indexer** pour la rendre à nouveau accessible. |
+| **Supprimer le passage** | Retire le passage à l’enregistrement et conserve le fichier original. Vérifier aussi la synthèse avant de valider. |
+| **Supprimer la source** | Supprime définitivement de Strate le fichier, ses passages et son index après confirmation. |
 
 **Raccourcis** — `Ctrl K` recherche un fichier et `Ctrl B` replie le menu latéral.
 
@@ -139,6 +164,8 @@ Un seul worker traite les fichiers. Après une interruption, il reprend les tâc
 
 Dans **Paramètres → Connexion MCP**, générer un jeton personnel et le copier immédiatement. Dans un client compatible Streamable HTTP, utiliser l’URL `http://127.0.0.1:8010/mcp/` avec la barre oblique finale et l’en-tête `Authorization: Bearer <jeton>`.
 
+Cette adresse fonctionne pour un client exécuté sur le même PC. Un assistant hébergé à distance ne peut pas joindre directement le serveur local via `127.0.0.1`.
+
 | Outil | Résultat |
 | --- | --- |
 | `list_sources` | Sources validées et synthèses relues |
@@ -150,12 +177,20 @@ Un nouveau jeton remplace le précédent. La déconnexion du navigateur laisse l
 
 ## Données et sauvegarde
 
-- Le volume `strate_postgres` contient les comptes et les passages. Le volume `strate_documents` contient les originaux, les aperçus, LanceDB et la clé de chiffrement `/data/models.key`. Sauvegarder les deux volumes ensemble et protéger la clé.
+- Le volume `strate_postgres` contient les comptes, les réglages et les passages. Le volume `strate_documents` contient les originaux, les aperçus, LanceDB et la clé de chiffrement `/data/models.key`.
+- Pour une sauvegarde cohérente, attendre la fin des traitements, lancer `docker compose stop`, sauvegarder les deux volumes ensemble, puis relancer `docker compose up -d --wait`. Conserver le fichier `.env` et les sauvegardes dans un emplacement privé.
 - **Éviter `docker compose down -v`** car cette commande supprime les volumes. Une installation neuve ne récupère pas automatiquement une ancienne base Windows. Pour migrer, transférer aussi les fichiers et adapter le nom du schéma PostgreSQL au chemin `/data`.
 - Les mots de passe utilisent Argon2id. Les sessions expirent après sept jours. Les comptes applicatifs ne protègent pas les fichiers contre une personne ayant accès au même compte Windows.
-- Lors d’une migration depuis SQLite, Strate lit une seule fois l’ancien catalogue. Pour retrouver cette bibliothèque, ouvrir **Créer un compte → Récupérer la bibliothèque existante** et saisir le code privé de `data/activation.txt` avant de confirmer. Il est à usage unique.
+- Lors d’une migration depuis SQLite, Strate lit une seule fois l’ancien catalogue. Pour retrouver cette bibliothèque, ouvrir **Créer un compte → Récupérer la bibliothèque existante** et saisir le code privé de `/data/activation.txt` du conteneur backend avant de confirmer. Il est à usage unique.
 
 ## Tests
+
+Les tests sont facultatifs. Pour vérifier rapidement le déploiement depuis PowerShell, exécuter ces deux commandes. Les trois services doivent être `healthy` et le champ `status` doit valoir `ok`.
+
+```powershell
+docker compose ps
+Invoke-RestMethod http://127.0.0.1:8010/api/health
+```
 
 Pour les tests de développement, installer Python 3.12, Node.js 22 et FFmpeg sur le PC. Laisser les conteneurs démarrés et exécuter ces commandes à la racine. Les tests utilisent des catalogues temporaires et des fichiers de démonstration.
 
