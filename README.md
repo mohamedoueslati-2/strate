@@ -108,7 +108,7 @@ Les scans et les images sans texte nécessitent un modèle de vision ou une desc
 
 Le choix est propre au compte. Il s’applique aux nouveaux imports, aux relances, aux synthèses et aux réponses de l’assistant et de MCP. Une tâche déjà lancée conserve le modèle choisi à sa mise en file.
 
-**Indexation et confidentialité** — En fonctionnement normal, Gemini Embedding 2 reçoit les passages validés, leurs médias et les requêtes de recherche, y compris avec un LLM local. La recherche combine les vecteurs LanceDB et le texte PostgreSQL. Changer de fournisseur ne nécessite aucune réindexation des vecteurs existants. Pour vectoriser une ancienne source uniquement textuelle, rouvrir sa validation puis l’approuver à nouveau. Le fournisseur d’analyse reçoit les contenus nécessaires au traitement, avec des clips vidéo pour Gemini ou des captures JPEG pour les autres modèles de vision.
+**Indexation et confidentialité** — En fonctionnement normal, Gemini Embedding 2 reçoit les passages validés, leurs médias et les requêtes de recherche, y compris avec un LLM local. La recherche combine les vecteurs pgvector et le texte PostgreSQL. Changer de fournisseur ne nécessite aucune réindexation des vecteurs existants. Pour vectoriser une ancienne source uniquement textuelle, rouvrir sa validation puis l’approuver à nouveau. Le fournisseur d’analyse reçoit les contenus nécessaires au traitement, avec des clips vidéo pour Gemini ou des captures JPEG pour les autres modèles de vision.
 
 ### Variables d’environnement
 
@@ -138,7 +138,7 @@ flowchart LR
   E --> A[Structuration et synthèse]
   A --> R[Relecture humaine]
   R -->|Validation| PG
-  R -->|Gemini| V[(LanceDB)]
+  R -->|Gemini| V[(pgvector dans PostgreSQL)]
   PG --> Q[Recherche des passages validés]
   V --> Q
   Q --> C[Réponse avec citations]
@@ -154,11 +154,10 @@ flowchart LR
 | [retrieval.py](backend/atelier/retrieval.py) · [mcp_server.py](backend/atelier/mcp_server.py) | Recherche textuelle, vecteurs de 768 dimensions, citations et outils MCP |
 | [config.py](backend/atelier/config.py) · [quota.py](backend/atelier/quota.py) | Configuration et gestion des limites des requêtes IA |
 | [docker-compose.yml](docker-compose.yml) | Ports, configuration, volumes et ordre de démarrage |
-| [frontend](frontend/Dockerfile) · [backend](backend/Dockerfile) · [postgres](postgres/Dockerfile) | Images Nginx avec React, FastAPI avec FFmpeg et PostgreSQL 18 |
-| [backend/tests](backend/tests) · [scripts/test_ui.py](scripts/test_ui.py) · [frontend/tests](frontend/tests) | Tests de l’API et des parcours utilisateur dans Chromium |
+| [frontend](frontend/Dockerfile) · [backend](backend/Dockerfile) · [postgres](postgres/Dockerfile) | Images Nginx avec React, FastAPI avec FFmpeg et PostgreSQL 18 avec pgvector |
 | [examples](examples) · [docs](docs) | Fichiers du bouton **Charger les exemples** et capture du tableau de bord |
 
-Un seul worker traite les fichiers. Après une interruption, il reprend les tâches enregistrées. Les passages structurés sont réutilisés si le contenu et les réglages du modèle correspondent. La recherche filtre les sources du compte avant d’interroger LanceDB.
+Un seul worker traite les fichiers. Après une interruption, il reprend les tâches enregistrées. Les passages structurés sont réutilisés si le contenu et les réglages du modèle correspondent. La recherche filtre les sources du compte dans PostgreSQL.
 
 ## Connecter un assistant par MCP
 
@@ -177,11 +176,13 @@ Un nouveau jeton remplace le précédent. La déconnexion du navigateur laisse l
 
 ## Données et sauvegarde
 
-- Le volume `strate_postgres` contient les comptes, les réglages et les passages. Le volume `strate_documents` contient les originaux, les aperçus, LanceDB et la clé de chiffrement `/data/models.key`.
+**Mise à niveau depuis une ancienne installation Docker** — Le volume PostgreSQL a changé de nom. Si vous utilisez encore `strate_postgres`, sauvegardez les deux volumes et exportez les vecteurs avant de changer d’image. Restaurez le catalogue dans `strate_postgres_pgvector`, puis importez les vecteurs de 768 dimensions dans `passages.embedding` en vérifiant les identifiants des passages et des sources. Compose ne transfère pas automatiquement les anciennes données. Conservez les sauvegardes jusqu’à vérification des recherches.
+
+- Le volume `strate_postgres_pgvector` contient les comptes, les réglages, les passages et les vecteurs. Le volume `strate_documents` contient les originaux, les aperçus et la clé de chiffrement `/data/models.key`.
 - Pour une sauvegarde cohérente, attendre la fin des traitements, lancer `docker compose stop`, sauvegarder les deux volumes ensemble, puis relancer `docker compose up -d --wait`. Conserver le fichier `.env` et les sauvegardes dans un emplacement privé.
 - **Éviter `docker compose down -v`** car cette commande supprime les volumes. Une installation neuve ne récupère pas automatiquement une ancienne base Windows. Pour migrer, transférer aussi les fichiers et adapter le nom du schéma PostgreSQL au chemin `/data`.
 - Les mots de passe utilisent Argon2id. Les sessions expirent après sept jours. Les comptes applicatifs ne protègent pas les fichiers contre une personne ayant accès au même compte Windows.
-- Lors d’une migration depuis SQLite, Strate lit une seule fois l’ancien catalogue. Pour retrouver cette bibliothèque, ouvrir **Créer un compte → Récupérer la bibliothèque existante** et saisir le code privé de `/data/activation.txt` du conteneur backend avant de confirmer. Il est à usage unique.
+- La récupération par code reste disponible pour les bibliothèques déjà transférées dans PostgreSQL. Pour retrouver votre bibliothèque, ouvrir **Créer un compte → Récupérer la bibliothèque existante** et saisir le code privé de `/data/activation.txt` du conteneur backend avant de confirmer. Il est à usage unique.
 
 ## Tests
 
@@ -192,25 +193,15 @@ docker compose ps
 Invoke-RestMethod http://127.0.0.1:8010/api/health
 ```
 
-Pour les tests de développement, installer Python 3.12, Node.js 22 et FFmpeg sur le PC. Laisser les conteneurs démarrés et exécuter ces commandes à la racine. Les tests utilisent des catalogues temporaires et des fichiers de démonstration.
+Pour tester le backend, laisser les conteneurs démarrés. Installer Python 3.12 et FFmpeg sur le PC, puis exécuter ces commandes à la racine. Les [tests](backend/tests) utilisent des schémas PostgreSQL temporaires.
 
 ```powershell
 python -m venv .venv
-npm --prefix frontend ci
 .\.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
 Push-Location backend
 ..\.venv\Scripts\python -m pytest -q
 Pop-Location
-
-Push-Location frontend
-npm.cmd run typecheck
-npx.cmd playwright install chromium
-Pop-Location
-.\.venv\Scripts\python scripts\test_ui.py
-.\.venv\Scripts\python scripts\test_ui.py --onboarding
 ```
-
-Le test Chromium couvre l’inscription, l’import PDF, la correction, la validation, la citation, le changement de compte, les paramètres et la navigation mobile. Les tests des adaptateurs externes utilisent des réponses simulées. Pour vérifier un fournisseur en direct, utiliser **Tester le modèle** dans les paramètres.
 
 ## Dépannage
 
