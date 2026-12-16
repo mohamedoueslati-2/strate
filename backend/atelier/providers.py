@@ -16,12 +16,13 @@ from . import config, db
 
 router = APIRouter(prefix="/api/models")
 Provider = Literal["gemini", "openai", "anthropic", "ollama", "lmstudio", "local"]
+LOCAL_HOST = os.getenv("LOCAL_MODEL_HOST", "127.0.0.1")
 BASE = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
-    "ollama": "http://127.0.0.1:11434/api",
-    "lmstudio": "http://127.0.0.1:1234/v1",
+    "ollama": f"http://{LOCAL_HOST}:11434/api",
+    "lmstudio": f"http://{LOCAL_HOST}:1234/v1",
 }
 CLOUD = {"gemini", "openai", "anthropic"}
 _lock = Lock()

@@ -4,6 +4,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 async function testUpload() {
+  const web = "http://127.0.0.1:" + process.env.STRATE_TEST_WEB_PORT;
+  const api = "http://127.0.0.1:" + process.env.STRATE_TEST_API_PORT;
   const destination = process.env.STRATE_TEST_API;
   if (!destination) throw new Error("Lancer ce test avec scripts/test_ui.py.");
   const browser = await chromium.launch({ headless: true });
@@ -12,7 +14,7 @@ async function testUpload() {
   try {
     page.setDefaultTimeout(20000);
     // Only change the API address. Uploads, persistence, retrieval and HTTP responses are real.
-    await page.context().route("http://127.0.0.1:8010/**", (route) => {
+    await page.context().route(api + "/**", (route) => {
       const target = new URL(route.request().url());
       return route.continue({
         url: destination + target.pathname + target.search,
@@ -20,7 +22,7 @@ async function testUpload() {
     });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto("http://127.0.0.1:3010");
+    await page.goto(web);
     await page.getByRole("heading", { name: "Connexion" }).waitFor();
     await page.screenshot({ path: "../.runtime/access.png" });
     await page.setViewportSize({ width: 375, height: 812 });
@@ -130,7 +132,7 @@ async function testUpload() {
     );
     const logout = page.getByRole("button", { name: "Se déconnecter" });
     const second = await page.context().newPage();
-    await second.goto("http://127.0.0.1:3010");
+    await second.goto(web);
     await second.getByRole("link", { name: /Contrôle de lecture/ }).waitFor();
     await second.locator(".recharts-surface").first().waitFor();
     await second.screenshot({

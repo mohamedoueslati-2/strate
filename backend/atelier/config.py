@@ -6,7 +6,9 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 DATA = Path(os.getenv("STRATE_DATA_DIR", ROOT / "data")).resolve()
-API_URL = os.getenv("STRATE_API_URL", "http://127.0.0.1:8010").rstrip("/")
+API_PORT = int(os.getenv("API_PORT", "8010"))
+FRONTEND_PORT = int(os.getenv("FRONTEND_PORT", "3010"))
+API_URL = os.getenv("STRATE_API_URL", f"http://127.0.0.1:{API_PORT}").rstrip("/")
 MODE = os.getenv("STRATE_MODE", "auto").lower()
 if MODE not in {"auto", "gemini", "local"}:
     raise ValueError("STRATE_MODE doit être auto, gemini ou local.")

@@ -59,6 +59,8 @@ def main():
                 env={
                     **os.environ,
                     "STRATE_TEST_API": url,
+                    "STRATE_TEST_WEB_PORT": os.getenv("FRONTEND_PORT", "3010"),
+                    "STRATE_TEST_API_PORT": os.getenv("API_PORT", "8010"),
                     "STRATE_TEST_ONBOARDING": str(int(onboarding)),
                 },
                 check=True,

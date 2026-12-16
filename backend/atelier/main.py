@@ -24,7 +24,11 @@ app = FastAPI(title="Strate", version="1.0.0", lifespan=lifespan)
 example_import_lock = Lock()
 app.include_router(auth.router)
 app.include_router(providers.router)
-origins = {"http://127.0.0.1:3010", "http://localhost:3010", config.API_URL}
+origins = {
+    f"http://127.0.0.1:{config.FRONTEND_PORT}",
+    f"http://localhost:{config.FRONTEND_PORT}",
+    config.API_URL,
+}
 public = {
     "/api/health",
     "/api/auth/login",
@@ -215,3 +219,9 @@ def import_examples():
 
 
 app.mount("/mcp", mcp.streamable_http_app())
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=config.API_PORT)

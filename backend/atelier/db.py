@@ -23,10 +23,12 @@ def database():
     url = os.getenv("STRATE_DATABASE_URL")
     if url:
         return psycopg.connect(url, row_factory=dict_row)
-    password = (config.ROOT / ".runtime/postgres-password").read_text().strip()
+    password = os.getenv("LOCAL_DB_PASSWORD")
+    if not password:
+        raise RuntimeError("Renseignez LOCAL_DB_PASSWORD dans le fichier .env.")
     return psycopg.connect(
-        host="127.0.0.1",
-        port=55432,
+        host=os.getenv("PGHOST", "127.0.0.1"),
+        port=int(os.getenv("LOCAL_DB_PORT", "15432")),
         user="strate",
         dbname="postgres",
         password=password,
