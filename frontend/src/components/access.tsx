@@ -189,9 +189,7 @@ export function Access({
                     Récupérer la bibliothèque existante
                   </summary>
                   <p className="my-2 text-xs text-muted-foreground">
-                    Sur le poste d’origine, ouvrez le fichier
-                    data/activation.txt du projet et copiez le code à usage
-                    unique.
+                    Utilisez le code à usage unique de votre ancienne bibliothèque.
                   </p>
                   <label>
                     Code de récupération

@@ -252,7 +252,7 @@ export function ModelSettings({
         )}
         <div className="rounded-lg bg-muted p-3 text-sm">
           {health.cloud
-            ? "La recherche reste assurée par Gemini Embedding 2 et LanceDB. Changer le modèle d’analyse ne modifie pas les vecteurs existants."
+            ? "La recherche utilise Gemini Embedding 2 et pgvector dans PostgreSQL. Changer le modèle d’analyse ne modifie pas les vecteurs existants."
             : "Recherche textuelle PostgreSQL hors ligne."}
         </div>
         {provider !== "local" && (
