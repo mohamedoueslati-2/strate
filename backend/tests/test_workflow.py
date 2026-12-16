@@ -296,23 +296,21 @@ def test_account_boundaries(client):
 
 
 def test_activation_once(http, tmp_path, monkeypatch):
-    import sqlite3
-
     monkeypatch.setattr(config, "DATA", tmp_path)
-    with sqlite3.connect(tmp_path / "catalogue.sqlite3") as conn:
-        conn.execute("CREATE TABLE sources(id,name,kind,extension,size,created_at,status,stage)")
-        conn.execute(
-            "INSERT INTO sources VALUES ('old','old.pptx','slides','.pptx',100,'now','review','review')"
-        )
-    conn.close()
     db.initialize()
+    with db.connect() as conn:
+        conn.execute("INSERT INTO accounts VALUES ('legacy','old@example.org','Old','',NULL)")
+        conn.execute("INSERT INTO migrations VALUES ('legacy',%s)", (db.digest("test-code"),))
+        conn.execute("""INSERT INTO source_records
+            (owner_id,id,name,kind,extension,size,created_at,status,stage)
+            VALUES ('legacy','old','old.pptx','slides','.pptx',100,'now','review','review')""")
     http.cookies.clear()
     user = {"email": "new@example.org", "password": "test-workflow-2026", "name": "New"}
     assert http.post("/api/auth/register", json=user).status_code == 201
     assert http.get("/api/sources").json() == []
     user.update(email="owner@example.org", activation="bad")
     assert http.post("/api/auth/register", json=user).status_code == 400
-    user["activation"] = (tmp_path / "activation.txt").read_text()
+    user["activation"] = "test-code"
     assert http.post("/api/auth/register", json=user).status_code == 201
     assert http.get("/api/sources").json()[0]["id"] == "old"
     assert (
@@ -399,6 +397,13 @@ def test_custom_models(client, monkeypatch, provider):
     doc = sample(client, ".pdf")
     assert doc["engine"] == "gpt-test"
     assert review(client, doc, "approve").json()["index_engine"] == "gemini"
+    assert "embedding" not in db.source_detail(doc["id"])["passages"][0]
+    with db.connect() as conn:
+        dims = conn.execute(
+            "SELECT public.vector_dims(embedding) AS dim FROM passages WHERE source_id=%s",
+            (doc["id"],),
+        ).fetchall()
+        assert dims and all(row["dim"] == 768 for row in dims)
     answer = client.post("/api/ask", json={"question": "balise"}).json()
     assert answer["mode"] == provider and answer["citations"]
     assert calls == ["gpt-test"] * 5

@@ -1,8 +1,6 @@
 import math
 import re
 
-import lancedb
-import pyarrow as pa
 from google import genai
 from google.genai import types
 
@@ -10,7 +8,6 @@ from . import agents, config, providers, quota
 from .db import connect
 
 DIMENSIONS = 768
-TABLE = "gemini_embedding_2_768"
 STOP = set(
     "a à au aux ce ces comment dans de des du en est et la le les l d qu que quel quelle quelles quels qui sur un une the is of what are".split()
 )
@@ -23,18 +20,6 @@ def client(key):
             timeout=90000, retry_options=types.HttpRetryOptions(attempts=1)
         ),
     )
-
-
-def vectors():
-    db = lancedb.connect(str(config.DATA / "lance"))
-    schema = pa.schema(
-        [
-            ("passage_id", pa.string()),
-            ("source_id", pa.string()),
-            ("vector", pa.list_(pa.float32(), DIMENSIONS)),
-        ]
-    )
-    return db.create_table(TABLE, schema=schema, exist_ok=True)
 
 
 def verify_embedding_key(key):
@@ -69,11 +54,6 @@ def _embed(google, text, media=None):
     return vector
 
 
-def remove_vectors(source_id):
-    escaped = source_id.replace("'", "''")
-    vectors().delete(f"source_id = '{escaped}'")
-
-
 def index(source, passages):
     if config.MODE == "local":
         return "local"
@@ -86,21 +66,27 @@ def index(source, passages):
             text if media else f"title: {p['title']} | text: {p['text']}",
             folder / media if media else None,
         )
-        rows.append({"passage_id": p["id"], "source_id": source["id"], "vector": vector})
-    vectors().merge_insert(
-        "passage_id"
-    ).when_matched_update_all().when_not_matched_insert_all().execute(rows)
+        rows.append((str(vector), p["id"], source["id"]))
+    with connect() as db:
+        for vector, passage_id, source_id in rows:
+            changed = db.execute(
+                """UPDATE passages p SET embedding=%s::public.vector
+                   FROM sources s WHERE p.source_id=s.id AND p.id=%s AND s.id=%s""",
+                (vector, passage_id, source_id),
+            )
+            if changed.rowcount != 1:
+                raise ValueError("Passage introuvable pendant l’indexation.")
     return "gemini"
 
 
 def search(question, limit=5, source_id=None):
     with connect() as db:
-        sources = db.execute(
-            """SELECT id, index_engine FROM sources WHERE status='ready'
+        has_vectors = db.execute(
+            """SELECT bool_or(index_engine='gemini') AS enabled FROM sources WHERE status='ready'
                              AND (%s::text IS NULL OR id=%s)""",
             (source_id, source_id),
-        ).fetchall()
-        if not sources:
+        ).fetchone()["enabled"]
+        if has_vectors is None:
             return []
         words = [w for w in re.findall(r"[^\W_]+", question.lower()) if w not in STOP][:32]
         lexical_ids = []
@@ -120,21 +106,17 @@ def search(question, limit=5, source_id=None):
                 )
             ]
         vector_ids = []
-        approved = [r["id"] for r in sources if r["index_engine"] == "gemini"]
-        if config.MODE != "local" and approved:
-            # IDs originate from our UUID column, never from a user-supplied filter expression.
-            where = "source_id IN (" + ",".join(f"'{identifier}'" for identifier in approved) + ")"
+        if config.MODE != "local" and has_vectors:
             vector = embed(f"task: question answering | query: {question}")
-            results = (
-                vectors()
-                .search(vector)
-                .distance_type("cosine")
-                .where(where, prefilter=True)
-                .select(["passage_id", "_distance"])
-                .limit(limit * 3)
-                .to_list()
+            results = db.execute(
+                """SELECT p.id FROM passages p JOIN sources s ON s.id=p.source_id
+                   WHERE s.status='ready' AND s.index_engine='gemini'
+                     AND (%s::text IS NULL OR s.id=%s) AND p.embedding IS NOT NULL
+                   ORDER BY p.embedding OPERATOR(public.<=>) %s::public.vector, p.id
+                   LIMIT %s""",
+                (source_id, source_id, str(vector), limit * 3),
             )
-            vector_ids = [r["passage_id"] for r in results]
+            vector_ids = [r["id"] for r in results]
         scores = {}
         for ordered in (vector_ids, lexical_ids):
             for rank, pid in enumerate(ordered):

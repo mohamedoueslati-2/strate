@@ -1,7 +1,5 @@
 import hashlib
 import os
-import secrets
-import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -47,6 +45,8 @@ def connect():
 def initialize():
     config.DATA.mkdir(parents=True, exist_ok=True)
     with connect() as db:
+        db.execute("SELECT pg_advisory_xact_lock(hashtext('strate-pgvector-extension'))")
+        db.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (namespace(),))
         db.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(namespace())))
         db.execute("""
@@ -79,6 +79,7 @@ def initialize():
                 text TEXT NOT NULL, visual TEXT, clip TEXT, UNIQUE(source_id, position)
             );
             CREATE INDEX IF NOT EXISTS passages_source ON passages(source_id, position);
+            ALTER TABLE passages ADD COLUMN IF NOT EXISTS embedding public.vector(768);
             CREATE TABLE IF NOT EXISTS analysis_checkpoints (
                 source_id TEXT NOT NULL REFERENCES source_records(id) ON DELETE CASCADE,
                 position INTEGER NOT NULL, input_hash TEXT NOT NULL, title TEXT NOT NULL,
@@ -97,47 +98,10 @@ def initialize():
             CREATE INDEX IF NOT EXISTS passage_search ON passages USING gin
               (to_tsvector('french',title || ' ' || text));
         """)
-        migrate_legacy(db)
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
-
-
-def migrate_legacy(db):
-    path = config.DATA / "catalogue.sqlite3"
-    if not path.is_file() or db.execute("SELECT 1 FROM migrations WHERE name='legacy'").fetchone():
-        return
-    legacy = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
-    try:
-        legacy.row_factory = sqlite3.Row
-        rows = legacy.execute("SELECT * FROM sources").fetchall()
-        if not rows:
-            return
-        code_path = config.DATA / "activation.txt"
-        if not code_path.exists():
-            code_path.write_text(secrets.token_urlsafe(24), encoding="ascii")
-        code = code_path.read_text().strip()
-        db.execute(
-            "INSERT INTO accounts VALUES ('legacy','legacy@strate.invalid','Espace initial','',NULL)"
-        )
-        db.execute("SELECT set_config('strate.owner','legacy',true)")
-        for table in ("sources", "passages", "analysis_checkpoints"):
-            if not legacy.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
-            ).fetchone():
-                continue
-            for row in legacy.execute("SELECT * FROM " + table):
-                columns = list(row.keys())
-                query = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-                    sql.Identifier(table),
-                    sql.SQL(",").join(map(sql.Identifier, columns)),
-                    sql.SQL(",").join(sql.Placeholder() for _ in columns),
-                )
-                db.execute(query, tuple(row))
-        db.execute("INSERT INTO migrations VALUES ('legacy',%s)", (digest(code),))
-    finally:
-        legacy.close()
 
 
 def now():
@@ -165,6 +129,7 @@ def list_sources():
 
 def public_passage(row):
     item = dict(row)
+    item.pop("embedding", None)
     visual = item.pop("visual")
     item.pop("clip", None)
     item["preview_url"] = (
@@ -179,7 +144,8 @@ def source_detail(source_id):
         if source is None:
             return None
         items = db.execute(
-            "SELECT * FROM passages WHERE source_id = %s ORDER BY position", (source_id,)
+            """SELECT id, source_id, position, locator, page, start, "end", raw, title, text, visual
+               FROM passages WHERE source_id = %s ORDER BY position""", (source_id,)
         )
         passages = [public_passage(row) for row in items]
         return {**public_source(source), "passage_count": len(passages), "passages": passages}

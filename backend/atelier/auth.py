@@ -68,7 +68,6 @@ def register(body: Signup, request: Request, response: Response):
     password = hasher.hash(body.password)
     try:
         with db.connect() as conn:
-            identifier = uuid4().hex
             if body.activation.strip():
                 claim = conn.execute(
                     """UPDATE migrations SET claim_hash=NULL
@@ -77,7 +76,6 @@ def register(body: Signup, request: Request, response: Response):
                 ).fetchone()
                 if not claim:
                     raise HTTPException(400, "Code de récupération invalide ou déjà utilisé.")
-                identifier = "legacy"
                 account = conn.execute(
                     """UPDATE accounts SET name=%s,email=%s,password_hash=%s
                     WHERE id='legacy' RETURNING id,name,email""",
@@ -87,7 +85,7 @@ def register(body: Signup, request: Request, response: Response):
                 account = conn.execute(
                     """INSERT INTO accounts(id,email,name,password_hash)
                     VALUES(%s,%s,%s,%s) RETURNING id,name,email""",
-                    (identifier, body.email.lower(), body.name.strip(), password),
+                    (uuid4().hex, body.email.lower(), body.name.strip(), password),
                 ).fetchone()
             return sign_in(conn, account, request, response)
     except UniqueViolation:

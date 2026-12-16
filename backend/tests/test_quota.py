@@ -102,27 +102,3 @@ def test_long_term_quota_stops_without_short_retries(clock, qid, value, expected
     with pytest.raises(quota.GeminiQuotaError, match=expected):
         quota.request(config.MODEL, operation)
     assert calls == [1000]
-
-
-def test_old_catalogue_migrates_without_changing_sources(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA", tmp_path)
-    import sqlite3
-
-    with sqlite3.connect(tmp_path / "catalogue.sqlite3") as conn:
-        conn.execute("CREATE TABLE sources(id,name,kind,extension,size,created_at,status,stage)")
-        conn.execute(
-            "INSERT INTO sources VALUES ('existing','old.pptx','slides','.pptx',100,'now','error','structure:18/25')"
-        )
-    db.initialize()
-    db.initialize()
-    assert db.source_detail("existing") is None
-    token = db.owner.set("legacy")
-    try:
-        item = db.source_detail("existing")
-        assert (item["status"], item["stage"], item["quota_retry_at"]) == (
-            "error",
-            "structure:18/25",
-            None,
-        )
-    finally:
-        db.owner.reset(token)

@@ -185,7 +185,7 @@ def analyze(source):
 def index_approved(source):
     with connect() as db:
         passages = db.execute(
-            "SELECT * FROM passages WHERE source_id=%s ORDER BY position",
+            "SELECT id, title, text, clip, visual FROM passages WHERE source_id=%s ORDER BY position",
             (source["id"],),
         ).fetchall()
     engine = retrieval.index(source, passages)
@@ -278,8 +278,6 @@ def remove(source_id, revision):
             raise ValueError("Dossier de source invalide.")
         db.execute("DELETE FROM passages WHERE source_id=%s", (source_id,))
         db.execute("DELETE FROM sources WHERE id=%s", (source_id,))
-        if source["index_engine"] == "gemini":
-            retrieval.remove_vectors(source_id)
         if folder.exists():
             shutil.rmtree(folder)
 
@@ -312,7 +310,7 @@ def review(source_id, body):
                     raise ValueError("Conservez au moins un passage ou supprimez la source.")
             for edit in body.passages:
                 changed = db.execute(
-                    "UPDATE passages SET title=%s,text=%s WHERE id=%s AND source_id=%s",
+                    "UPDATE passages SET title=%s,text=%s,embedding=NULL WHERE id=%s AND source_id=%s",
                     (edit.title.strip(), edit.text.strip(), edit.id, source_id),
                 )
                 if not changed.rowcount:
@@ -338,9 +336,6 @@ def review(source_id, body):
                     source_id,
                 ),
             )
-            if body.removed and source["index_engine"] == "gemini":
-                # The entire source is hidden until all remaining passages are reindexed.
-                retrieval.remove_vectors(source_id)
     if body.decision == "approve":
         schedule(source_id)
     return source_detail(source_id)
