@@ -15,7 +15,7 @@ Sous Windows, démarrer Docker Desktop en mode conteneurs Linux. Docker Compose 
 Depuis la racine du dépôt, vérifier que le fichier [docker-compose.yml](docker-compose.yml) est présent. Pour télécharger la version Docker depuis GitHub dans un nouveau dossier, utiliser Git et PowerShell.
 
 ```powershell
-git clone --branch codex/strate-compose https://github.com/mohamedoueslati-2/strate.git
+git clone https://github.com/mohamedoueslati-2/strate.git
 Set-Location strate
 ```
 
