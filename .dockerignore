@@ -1,0 +1,17 @@
+**
+!backend/
+!backend/requirements.txt
+!backend/atelier/
+!backend/atelier/**/*.py
+!examples/
+!examples/*
+!frontend/
+!frontend/package*.json
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/index.html
+!frontend/public/
+!frontend/public/**
+!frontend/src/
+!frontend/src/**
+**/__pycache__/

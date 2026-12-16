@@ -1,0 +1,63 @@
+name: strate
+services:
+  postgres:
+    build: ./postgres
+    environment:
+      POSTGRES_USER: strate
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?Renseignez LOCAL_DB_PASSWORD dans .env}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${LOCAL_DB_PORT:-15432}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      LOCAL_DB_PORT: 5432
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD}
+      FRONTEND_PORT: ${FRONTEND_PORT:-3010}
+      API_PORT: ${API_PORT:-8010}
+      STRATE_MODE: ${STRATE_MODE:-auto}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_REQUESTS_PER_MINUTE: ${GEMINI_REQUESTS_PER_MINUTE:-15}
+      WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      LOCAL_MODEL_HOST: host.docker.internal
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-8010}:8010"
+    volumes:
+      - documents:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: http://127.0.0.1:${API_PORT:-8010}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3010}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres:
+  documents:
